@@ -28,8 +28,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,12 +57,14 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -76,6 +82,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -83,6 +91,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -116,7 +125,10 @@ fun SocialBrowserScreen(
     onUpdateRule: (PlatformRuleEntity) -> Unit,
     onRecordSeconds: (Long) -> Unit,
     onRecordBlocked: (String) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    todayPlatformSeconds: Long = 0L,
+    todayTotalSeconds: Long = 0L,
+    dailyGoalMinutes: Int = 0
 ) {
     // If Sleep Mode is actively locking this app, show the calm Sleep Lock interstitial first
     if (sleepStatus.isLocked && !bypassedSleepOnce) {
@@ -146,6 +158,12 @@ fun SocialBrowserScreen(
     }
 
     var sessionSeconds by remember { mutableLongStateOf(0L) }
+    var unflushedSeconds by remember { mutableLongStateOf(0L) }
+    var extraBonusSeconds by remember(platform) { mutableLongStateOf(0L) }
+    var timeLimitLocked by remember(platform) { mutableStateOf(false) }
+    var timeLimitReason by remember(platform) { mutableStateOf<String?>(null) }
+    var showReelsBlockedOverlay by remember(platform) { mutableStateOf(false) }
+    var reelsBlockedReturnUrl by remember(platform) { mutableStateOf<String?>(null) }
     var pageProgress by remember { mutableIntStateOf(15) }
     var isLoading by remember { mutableStateOf(true) }
     var networkErrorMessage by remember { mutableStateOf<String?>(null) }
@@ -156,7 +174,7 @@ fun SocialBrowserScreen(
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var webViewGeneration by remember { mutableIntStateOf(0) }
     var rendererCrashCount by remember { mutableIntStateOf(0) }
-    var useSoftwareLayer by remember { mutableStateOf(false) }
+    var useSoftwareLayer by remember { mutableStateOf(isVirtualEmulator()) }
     var lastStableUrl by remember { mutableStateOf<String?>(initialUrl) }
 
     // Fullscreen custom view state (e.g., YouTube landscape fullscreen video)
@@ -206,19 +224,61 @@ fun SocialBrowserScreen(
     }
 
     // Live session timer + periodic flush to Room database every 5 seconds
-    LaunchedEffect(isForeground) {
-        var unflushed = 0L
-        while (isForeground) {
+    LaunchedEffect(isForeground, timeLimitLocked) {
+        while (isForeground && !timeLimitLocked) {
             delay(1000L)
             sessionSeconds++
-            unflushed++
-            if (unflushed >= 5L) {
-                latestOnRecordSeconds(unflushed)
-                unflushed = 0L
+            unflushedSeconds++
+            if (unflushedSeconds >= 5L) {
+                latestOnRecordSeconds(unflushedSeconds)
+                unflushedSeconds = 0L
             }
         }
-        if (unflushed > 0L) {
-            latestOnRecordSeconds(unflushed)
+        if (unflushedSeconds > 0L) {
+            latestOnRecordSeconds(unflushedSeconds)
+            unflushedSeconds = 0L
+        }
+    }
+
+    // Automatic daily time-limit enforcement (per-platform + global daily goal)
+    val effectivePlatformSeconds = todayPlatformSeconds + unflushedSeconds
+    val effectiveTotalSeconds = todayTotalSeconds + unflushedSeconds
+    LaunchedEffect(
+        effectivePlatformSeconds,
+        effectiveTotalSeconds,
+        rule.dailyLimitMinutes,
+        dailyGoalMinutes,
+        extraBonusSeconds,
+        webViewRef
+    ) {
+        val platformLimitSecs = if (rule.dailyLimitMinutes > 0) rule.dailyLimitMinutes * 60L + extraBonusSeconds else Long.MAX_VALUE
+        val globalLimitSecs = if (dailyGoalMinutes > 0) dailyGoalMinutes * 60L + extraBonusSeconds else Long.MAX_VALUE
+        val reachedPlatform = rule.dailyLimitMinutes > 0 && effectivePlatformSeconds >= platformLimitSecs
+        val reachedGlobal = dailyGoalMinutes > 0 && effectiveTotalSeconds >= globalLimitSecs
+        if (reachedPlatform || reachedGlobal) {
+            timeLimitReason = if (reachedPlatform) {
+                "You reached your ${platform.displayName} daily limit (${rule.dailyLimitMinutes} min)."
+            } else {
+                "You reached your daily screen time goal (${dailyGoalMinutes} min)."
+            }
+            if (!timeLimitLocked) {
+                timeLimitLocked = true
+            }
+            webViewRef?.let { safeEvaluateJs(it, PAUSE_ALL_VIDEOS_JS) }
+        }
+    }
+
+    val dismissReelsBlockedOverlay: () -> Unit = {
+        val target = reelsBlockedReturnUrl
+            ?.takeIf { it.isNotBlank() && !InstagramFilterEngine.isAnyReelUrl(it) }
+            ?: instagramGuard?.revokePermitAndGetReturnUrl()
+            ?: InstagramFilterEngine.defaultHomeUrl(latestRule)
+        instagramGuard?.revokePermitAndGetReturnUrl()
+        showReelsBlockedOverlay = false
+        reelsBlockedReturnUrl = null
+        webViewRef?.let { wv ->
+            safeEvaluateJs(wv, InstagramScriptBuilder.buildSyncPermitScript(null))
+            wv.loadUrl(target)
         }
     }
 
@@ -244,9 +304,12 @@ fun SocialBrowserScreen(
     }
 
     // Clean hardware Back button handling:
-    // exit fullscreen -> exit permitted single Instagram Reel back to DM/Story -> WebView back -> close to Home
+    // Reels block overlay -> exit fullscreen -> exit permitted single Instagram Reel back to DM/Story -> WebView back -> close to Home
     BackHandler {
         when {
+            showReelsBlockedOverlay -> {
+                dismissReelsBlockedOverlay()
+            }
             fullscreenView != null -> {
                 fullscreenCallback?.onCustomViewHidden()
                 fullscreenView = null
@@ -399,15 +462,15 @@ fun SocialBrowserScreen(
                                 ViewGroup.LayoutParams.MATCH_PARENT
                             )
 
-                            // Fall back to software layer only after a renderer crash
-                            // (e.g., emulators lacking a hardware DRM rendernode).
+                            // Use software compositing on virtual emulators lacking a hardware
+                            // DRM rendernode, or after any renderer crash on physical devices.
                             if (useSoftwareLayer) {
                                 setLayerType(View.LAYER_TYPE_SOFTWARE, null)
                             }
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                                 setRendererPriorityPolicy(
                                     WebView.RENDERER_PRIORITY_IMPORTANT,
-                                    false
+                                    true
                                 )
                             }
 
@@ -465,6 +528,25 @@ fun SocialBrowserScreen(
                                             returnUrl = returnUrl,
                                             rule = latestRule
                                         )
+                                    }
+
+                                    @JavascriptInterface
+                                    fun onReelsBlockedOverlay(reason: String, returnUrl: String) {
+                                        if (platform != SocialPlatform.INSTAGRAM) return
+                                        mainHandler.post {
+                                            val fallback = instagramGuard?.revokePermitAndGetReturnUrl()
+                                                ?: InstagramFilterEngine.defaultHomeUrl(latestRule)
+                                            val safeTarget = returnUrl
+                                                .takeIf { it.isNotBlank() && !InstagramFilterEngine.isAnyReelUrl(it) }
+                                                ?: fallback
+                                            reelsBlockedReturnUrl = safeTarget
+                                            showReelsBlockedOverlay = true
+                                            latestOnRecordBlocked("shortform")
+                                            webViewRef?.let { wv ->
+                                                safeEvaluateJs(wv, PAUSE_ALL_VIDEOS_JS)
+                                                wv.loadUrl(safeTarget)
+                                            }
+                                        }
                                     }
 
                                     @JavascriptInterface
@@ -528,7 +610,15 @@ fun SocialBrowserScreen(
                                             true
                                         }
                                         is UrlDecision.BlockAndGoHome -> {
-                                            blockToastText = decision.toastMessage
+                                            if (platform == SocialPlatform.INSTAGRAM &&
+                                                decision.toastMessage.contains("Single shared Reel", ignoreCase = true)
+                                            ) {
+                                                reelsBlockedReturnUrl = decision.homeUrl
+                                                showReelsBlockedOverlay = true
+                                                safeEvaluateJs(view, PAUSE_ALL_VIDEOS_JS)
+                                            } else {
+                                                blockToastText = decision.toastMessage
+                                            }
                                             latestOnRecordBlocked(decision.blockType)
                                             view.loadUrl(decision.homeUrl)
                                             true
@@ -642,7 +732,15 @@ fun SocialBrowserScreen(
                                             view.loadUrl(decision.targetUrl)
                                         }
                                         is UrlDecision.BlockAndGoHome -> {
-                                            blockToastText = decision.toastMessage
+                                            if (platform == SocialPlatform.INSTAGRAM &&
+                                                decision.toastMessage.contains("Single shared Reel", ignoreCase = true)
+                                            ) {
+                                                reelsBlockedReturnUrl = decision.homeUrl
+                                                showReelsBlockedOverlay = true
+                                                safeEvaluateJs(view, PAUSE_ALL_VIDEOS_JS)
+                                            } else {
+                                                blockToastText = decision.toastMessage
+                                            }
                                             latestOnRecordBlocked(decision.blockType)
                                             view.loadUrl(decision.homeUrl)
                                         }
@@ -874,6 +972,13 @@ fun SocialBrowserScreen(
                 }
             )
         }
+        // Pure-black full-screen overlay when user tries to scroll past a friend-sent DM/Story Reel
+        if (showReelsBlockedOverlay) {
+            ReelsBlockedFullScreenOverlay(
+                returnToMessages = reelsBlockedReturnUrl?.contains("/direct/") == true,
+                onGoBack = dismissReelsBlockedOverlay
+            )
+        }
     }
 
     if (showRulesSheet) {
@@ -883,6 +988,19 @@ fun SocialBrowserScreen(
             strictModeEnabled = strictModeEnabled,
             onRuleUpdated = onUpdateRule,
             onDismiss = { showRulesSheet = false }
+        )
+    }
+
+    if (timeLimitLocked) {
+        DailyTimeOverDialog(
+            platform = platform,
+            message = timeLimitReason ?: "You reached your daily limit for ${platform.displayName}.",
+            canExtendOnce = !strictModeEnabled && extraBonusSeconds == 0L,
+            onExtendOnce = {
+                extraBonusSeconds += 300L
+                timeLimitLocked = false
+            },
+            onCloseApp = onClose
         )
     }
 }
@@ -998,6 +1116,169 @@ private fun SleepLockInterstitial(
     }
 }
 
+@Composable
+private fun ReelsBlockedFullScreenOverlay(
+    returnToMessages: Boolean,
+    onGoBack: () -> Unit
+) {
+    val noRipple = remember { MutableInteractionSource() }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .clickable(
+                interactionSource = noRipple,
+                indication = null,
+                onClick = {}
+            )
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .testTag("reels_blocked_overlay")
+    ) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "Reels Are Blocked\nBy ZappFeed",
+                color = Color.White,
+                fontSize = 27.sp,
+                lineHeight = 35.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(48.dp))
+
+            ZappFeedBlockedMark(
+                modifier = Modifier.size(88.dp)
+            )
+        }
+
+        OutlinedButton(
+            onClick = onGoBack,
+            shape = CircleShape,
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+            colors = ButtonDefaults.outlinedButtonColors(
+                contentColor = Color.White
+            ),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 44.dp)
+                .height(48.dp)
+                .testTag("reels_blocked_back_button")
+        ) {
+            Text(
+                text = if (returnToMessages) "Back to messages" else "Go back",
+                style = MaterialTheme.typography.labelLarge,
+                color = Color.White,
+                modifier = Modifier.padding(horizontal = 12.dp)
+            )
+        }
+    }
+}
+
+/**
+ * Clean pure-white geometric ZappFeed 'Z' mark with a diagonal pause-cut gap,
+ * crafted to echo the stark monochrome look on the Reels blocked screen.
+ */
+@Composable
+private fun ZappFeedBlockedMark(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+
+        // Upper bar + top diagonal wedge (y: 0.15..0.46)
+        val topHalf = Path().apply {
+            moveTo(w * 0.14f, h * 0.15f)
+            lineTo(w * 0.86f, h * 0.15f)
+            lineTo(w * 0.86f, h * 0.29f)
+            lineTo(w * 0.64f, h * 0.46f)
+            lineTo(w * 0.40f, h * 0.46f)
+            lineTo(w * 0.62f, h * 0.29f)
+            lineTo(w * 0.14f, h * 0.29f)
+            close()
+        }
+        drawPath(path = topHalf, color = Color.White)
+
+        // Lower diagonal wedge + bottom bar (y: 0.54..0.85), clean 8% horizontal pause-cut
+        val bottomHalf = Path().apply {
+            moveTo(w * 0.36f, h * 0.54f)
+            lineTo(w * 0.60f, h * 0.54f)
+            lineTo(w * 0.38f, h * 0.71f)
+            lineTo(w * 0.86f, h * 0.71f)
+            lineTo(w * 0.86f, h * 0.85f)
+            lineTo(w * 0.14f, h * 0.85f)
+            lineTo(w * 0.14f, h * 0.71f)
+            close()
+        }
+        drawPath(path = bottomHalf, color = Color.White)
+    }
+}
+
+@Composable
+private fun DailyTimeOverDialog(
+    platform: SocialPlatform,
+    message: String,
+    canExtendOnce: Boolean,
+    onExtendOnce: () -> Unit,
+    onCloseApp: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = {},
+        icon = {
+            Icon(
+                imageVector = Icons.Outlined.Timer,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        title = {
+            Text(
+                text = "Today's time is over",
+                style = MaterialTheme.typography.titleLarge,
+                textAlign = TextAlign.Center
+            )
+        },
+        text = {
+            Text(
+                text = "$message Take a break and come back tomorrow.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onCloseApp,
+                shape = CircleShape,
+                modifier = Modifier
+                    .height(48.dp)
+                    .testTag("time_limit_close_button")
+            ) {
+                Text(text = "Close ${platform.displayName}")
+            }
+        },
+        dismissButton = if (canExtendOnce) {
+            {
+                TextButton(
+                    onClick = onExtendOnce,
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("time_limit_extend_button")
+                ) {
+                    Text(text = "+5 min once")
+                }
+            }
+        } else null
+    )
+}
+
+private const val PAUSE_ALL_VIDEOS_JS =
+    "(function(){try{var v=document.querySelectorAll('video');for(var i=0;i<v.length;i++){try{v[i].pause();v[i].muted=true;}catch(e){}}}catch(e){}})();"
+
 private class VolatileRuleHolder(initial: PlatformRuleEntity) {
     @Volatile
     var current: PlatformRuleEntity = initial
@@ -1009,8 +1290,27 @@ private fun safeEvaluateJs(view: WebView, script: String) {
     } catch (_: Throwable) {}
 }
 
+private fun isVirtualEmulator(): Boolean {
+    val hw = Build.HARDWARE.lowercase()
+    val product = Build.PRODUCT.lowercase()
+    val fingerprint = Build.FINGERPRINT.lowercase()
+    val model = Build.MODEL.lowercase()
+    return hw.contains("goldfish") ||
+        hw.contains("ranchu") ||
+        hw.contains("cuttlefish") ||
+        product.contains("sdk") ||
+        product.contains("emulator") ||
+        product.contains("simulator") ||
+        fingerprint.startsWith("generic") ||
+        fingerprint.contains("test-keys") && model.contains("emulator") ||
+        model.contains("android sdk built for")
+}
+
 private fun destroyWebViewSafely(view: WebView?) {
     if (view == null) return
+    try {
+        view.clearAnimation()
+    } catch (_: Throwable) {}
     try {
         view.stopLoading()
     } catch (_: Throwable) {}

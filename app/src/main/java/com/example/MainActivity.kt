@@ -153,7 +153,10 @@ fun FocusLiteApp(
             onUpdateRule = viewModel::updatePlatformRule,
             onRecordSeconds = { secs -> viewModel.recordActiveSeconds(activeBrowser.platform, secs) },
             onRecordBlocked = { type -> viewModel.recordBlocked(activeBrowser.platform, type) },
-            onClose = viewModel::closeBrowser
+            onClose = viewModel::closeBrowser,
+            todayPlatformSeconds = uiState.todaySecondsFor(activeBrowser.platform),
+            todayTotalSeconds = uiState.todayTotalSeconds,
+            dailyGoalMinutes = uiState.preferences.dailyGoalMinutes
         )
         return
     }
