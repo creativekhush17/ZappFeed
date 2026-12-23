@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "FocusLite"
+rootProject.name = "ZappFeed"
 
 include(":app")

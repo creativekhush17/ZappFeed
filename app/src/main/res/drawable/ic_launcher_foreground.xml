@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/img_focuslite_icon_1797267123146"
+        android:drawable="@drawable/zappfeed_brand_mark_1798010421573"
         android:gravity="center" />
 </layer-list>

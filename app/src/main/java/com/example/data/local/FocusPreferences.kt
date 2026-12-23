@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -31,7 +32,12 @@ data class AppPreferences(
     val sleepReminderEnabled: Boolean = true,
     val dailyGoalMinutes: Int = 60,
     val themeMode: ThemeMode = ThemeMode.LIGHT,
-    val linkBannerDismissed: Boolean = false
+    val linkBannerDismissed: Boolean = false,
+    val onboardingCompleted: Boolean = false,
+    val userFocusGoal: String = "focus",
+    val dailyScrollHoursEstimate: Float = 3.5f,
+    val onboardingAgeRange: String = "18–22",
+    val appLanguageCode: String = "en"
 )
 
 class FocusPreferences(private val context: Context) {
@@ -46,6 +52,11 @@ class FocusPreferences(private val context: Context) {
         val DAILY_GOAL_MINS = intPreferencesKey("daily_goal_minutes")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val LINK_BANNER_DISMISSED = booleanPreferencesKey("link_banner_dismissed")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val USER_FOCUS_GOAL = stringPreferencesKey("user_focus_goal")
+        val DAILY_SCROLL_HOURS = floatPreferencesKey("daily_scroll_hours_estimate")
+        val ONBOARDING_AGE_RANGE = stringPreferencesKey("onboarding_age_range")
+        val APP_LANGUAGE_CODE = stringPreferencesKey("app_language_code")
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.focusDataStore.data.map { prefs ->
@@ -58,7 +69,12 @@ class FocusPreferences(private val context: Context) {
             sleepReminderEnabled = prefs[Keys.SLEEP_REMINDER] ?: true,
             dailyGoalMinutes = prefs[Keys.DAILY_GOAL_MINS] ?: 60,
             themeMode = ThemeMode.fromString(prefs[Keys.THEME_MODE]),
-            linkBannerDismissed = prefs[Keys.LINK_BANNER_DISMISSED] ?: false
+            linkBannerDismissed = prefs[Keys.LINK_BANNER_DISMISSED] ?: false,
+            onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
+            userFocusGoal = prefs[Keys.USER_FOCUS_GOAL] ?: "focus",
+            dailyScrollHoursEstimate = prefs[Keys.DAILY_SCROLL_HOURS] ?: 3.5f,
+            onboardingAgeRange = prefs[Keys.ONBOARDING_AGE_RANGE] ?: "18–22",
+            appLanguageCode = prefs[Keys.APP_LANGUAGE_CODE] ?: "en"
         )
     }
 
@@ -95,5 +111,36 @@ class FocusPreferences(private val context: Context) {
 
     suspend fun setLinkBannerDismissed(dismissed: Boolean) {
         context.focusDataStore.edit { it[Keys.LINK_BANNER_DISMISSED] = dismissed }
+    }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        context.focusDataStore.edit { it[Keys.ONBOARDING_COMPLETED] = completed }
+    }
+
+    suspend fun saveOnboardingPreferences(
+        dailyGoalMinutes: Int,
+        sleepModeEnabled: Boolean,
+        bedtimeMinutes: Int,
+        wakeMinutes: Int,
+        strictModeEnabled: Boolean,
+        userFocusGoal: String,
+        dailyScrollHoursEstimate: Float,
+        onboardingAgeRange: String
+    ) {
+        context.focusDataStore.edit {
+            it[Keys.DAILY_GOAL_MINS] = dailyGoalMinutes.coerceIn(10, 300)
+            it[Keys.SLEEP_MODE] = sleepModeEnabled
+            it[Keys.BEDTIME_MINS] = ((bedtimeMinutes % 1440) + 1440) % 1440
+            it[Keys.WAKE_MINS] = ((wakeMinutes % 1440) + 1440) % 1440
+            it[Keys.STRICT_MODE] = strictModeEnabled
+            it[Keys.USER_FOCUS_GOAL] = userFocusGoal
+            it[Keys.DAILY_SCROLL_HOURS] = dailyScrollHoursEstimate.coerceIn(0.5f, 10f)
+            it[Keys.ONBOARDING_AGE_RANGE] = onboardingAgeRange
+            it[Keys.ONBOARDING_COMPLETED] = true
+        }
+    }
+
+    suspend fun setAppLanguageCode(code: String) {
+        context.focusDataStore.edit { it[Keys.APP_LANGUAGE_CODE] = code }
     }
 }

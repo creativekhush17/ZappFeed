@@ -58,7 +58,8 @@ data class FocusUiState(
     val todayShortFormBlocked: Int = 0,
     val lockedInScorePercent: Int = 100,
     val activeBrowser: BrowserSessionState? = null,
-    val bannerMessage: String? = null
+    val bannerMessage: String? = null,
+    val preferencesLoaded: Boolean = false
 ) {
     val connectedPlatforms: List<SocialPlatform>
         get() = SocialPlatform.entries.filter { rules[it]?.isConnected != false }
@@ -158,7 +159,8 @@ class FocusViewModel(application: Application) : AndroidViewModel(application) {
             todayShortFormBlocked = todayShort,
             lockedInScorePercent = SleepEvaluator.computeLockedInScore(todaySecs, prefs.dailyGoalMinutes),
             activeBrowser = nav.activeBrowser,
-            bannerMessage = nav.bannerMessage
+            bannerMessage = nav.bannerMessage,
+            preferencesLoaded = true
         )
     }.stateIn(
         scope = viewModelScope,
@@ -317,6 +319,92 @@ class FocusViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.clearUsageHistory()
             bannerMessageFlow.value = "Screen time history reset"
+        }
+    }
+
+    fun skipOnboarding() {
+        viewModelScope.launch {
+            repository.setOnboardingCompleted(true)
+        }
+    }
+
+    fun replayOnboarding() {
+        viewModelScope.launch {
+            repository.setOnboardingCompleted(false)
+        }
+    }
+
+    fun setAppLanguage(code: String) {
+        viewModelScope.launch {
+            repository.setAppLanguageCode(code)
+        }
+    }
+
+    fun completeOnboarding(
+        selectedPlatforms: Set<SocialPlatform>,
+        triggers: Set<com.example.domain.OnboardingTrigger>,
+        focusGoal: com.example.domain.FocusGoal,
+        ageRange: com.example.domain.AgeRange,
+        dailyScrollHours: Float,
+        dailyGoalMinutes: Int,
+        sleepModeEnabled: Boolean,
+        bedtimeMinutes: Int,
+        wakeMinutes: Int,
+        strictModeEnabled: Boolean
+    ) {
+        val safeSelected = selectedPlatforms.ifEmpty { setOf(SocialPlatform.INSTAGRAM) }
+        viewModelScope.launch {
+            SocialPlatform.entries.forEach { platform ->
+                val base = uiState.value.ruleFor(platform)
+                val isConnected = platform in safeSelected
+                val perAppLimit = (dailyGoalMinutes / safeSelected.size.coerceAtLeast(1))
+                    .coerceIn(15, 120)
+                val updated = when (platform) {
+                    SocialPlatform.INSTAGRAM -> base.copy(
+                        isConnected = isConnected,
+                        dailyLimitMinutes = perAppLimit,
+                        blockShortForm = if (triggers.contains(com.example.domain.OnboardingTrigger.IG_REELS) ||
+                            triggers.contains(com.example.domain.OnboardingTrigger.SHARED_REELS)
+                        ) true else base.blockShortForm,
+                        blockAds = true
+                    )
+                    SocialPlatform.YOUTUBE -> base.copy(
+                        isConnected = isConnected,
+                        dailyLimitMinutes = perAppLimit,
+                        blockShortForm = if (triggers.contains(com.example.domain.OnboardingTrigger.YT_SHORTS)) {
+                            true
+                        } else base.blockShortForm
+                    )
+                    SocialPlatform.SNAPCHAT -> base.copy(
+                        isConnected = isConnected,
+                        dailyLimitMinutes = perAppLimit,
+                        blockShortForm = if (triggers.contains(com.example.domain.OnboardingTrigger.SNAP_SPOTLIGHT)) {
+                            true
+                        } else base.blockShortForm,
+                        blockExploreOrSearch = if (triggers.contains(com.example.domain.OnboardingTrigger.SNAP_DISCOVER)) {
+                            true
+                        } else base.blockExploreOrSearch
+                    )
+                    SocialPlatform.X -> base.copy(
+                        isConnected = isConnected,
+                        dailyLimitMinutes = perAppLimit
+                    )
+                }
+                repository.updateRule(updated)
+            }
+            repository.saveOnboardingPreferences(
+                dailyGoalMinutes = dailyGoalMinutes,
+                sleepModeEnabled = sleepModeEnabled,
+                bedtimeMinutes = bedtimeMinutes,
+                wakeMinutes = wakeMinutes,
+                strictModeEnabled = strictModeEnabled,
+                userFocusGoal = focusGoal.id,
+                dailyScrollHoursEstimate = dailyScrollHours,
+                onboardingAgeRange = ageRange.label
+            )
+            currentTabFlow.value = MainTab.HOME
+            selectedHomePlatformFlow.value = safeSelected.first()
+            bannerMessageFlow.value = "Your clean feed is ready"
         }
     }
 }

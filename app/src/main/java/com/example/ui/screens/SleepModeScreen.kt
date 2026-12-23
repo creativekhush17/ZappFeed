@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,12 +28,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.HourglassTop
 import androidx.compose.material.icons.outlined.PowerSettingsNew
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -66,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -78,11 +79,20 @@ import com.example.data.local.DayScheduleEntity
 import com.example.domain.SleepEvaluator
 import com.example.model.SocialPlatform
 import com.example.ui.FocusUiState
+import com.example.ui.components.NeoStickerCard
 import com.example.ui.components.PlatformBadgeIcon
-import com.example.ui.theme.CharcoalSoft
-import com.example.ui.theme.FocusEmerald
-import com.example.ui.theme.FocusEmeraldBright
-import com.example.ui.theme.WakeCrimson
+import com.example.ui.components.StickerTagPill
+import com.example.ui.components.isDarkSurfaceTheme
+import com.example.ui.theme.AcidVolt
+import com.example.ui.theme.ButterYellow
+import com.example.ui.theme.HyperCobalt
+import com.example.ui.theme.InkBlack
+import com.example.ui.theme.MidnightIndigo
+import com.example.ui.theme.MidnightIndigoMid
+import com.example.ui.theme.MintSoda
+import com.example.ui.theme.PopCoral
+import com.example.ui.theme.PopCoralBright
+import com.example.ui.theme.PureWhite
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -93,6 +103,11 @@ import kotlin.math.sin
 private enum class DragHandle { NONE, BEDTIME, WAKE }
 private enum class TimePickTarget { BEDTIME, WAKE }
 
+/**
+ * Offline Club — After Hours / Sleep Lock Mode.
+ * Midnight-indigo neo-pop hero dial with Acid Volt/Coral glowing arc,
+ * 48dp accessible day toggle chips, and bold sticker option cards.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SleepModeScreen(
@@ -114,6 +129,7 @@ fun SleepModeScreen(
     val durationMinutes = SleepEvaluator.sleepDurationMinutes(bedtime, wake)
     val durationHours = durationMinutes / 60
     val durationRemMins = durationMinutes % 60
+    val dark = isDarkSurfaceTheme()
 
     val exemptApps = SocialPlatform.entries.filter { uiState.ruleFor(it).isExemptFromSleep }
 
@@ -137,176 +153,255 @@ fun SleepModeScreen(
             .widthIn(max = 600.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        // Header: Sleep Mode (?)
+        // Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "Sleep Mode",
-                style = MaterialTheme.typography.headlineLarge,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            IconButton(onClick = { showInfoDialog = true }) {
-                Icon(
-                    imageVector = Icons.Outlined.HelpOutline,
-                    contentDescription = "How Sleep Mode works",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Spacer(modifier = Modifier.weight(1f))
-            Surface(
-                shape = CircleShape,
-                color = if (prefs.sleepModeEnabled) FocusEmerald.copy(alpha = 0.14f)
-                else MaterialTheme.colorScheme.surfaceContainer
-            ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "After Hours",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    IconButton(onClick = { showInfoDialog = true }) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                            contentDescription = "How Sleep Mode works",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
                 Text(
-                    text = if (prefs.sleepModeEnabled) "Active" else "Paused",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (prefs.sleepModeEnabled) FocusEmerald
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    text = "Automatic bedtime lock across feeds",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+
+            StickerTagPill(
+                text = if (prefs.sleepModeEnabled) "LIVE" else "PAUSED",
+                backgroundColor = if (prefs.sleepModeEnabled) AcidVolt else MaterialTheme.colorScheme.surfaceContainer,
+                contentColor = if (prefs.sleepModeEnabled) InkBlack else MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
-        // Interactive 24-Hour Circular Sleep Clock Dial (matching Screenshot 9!)
-        SleepCircularClockDial(
-            bedtimeMinutes = bedtime,
-            wakeMinutes = wake,
-            durationHours = durationHours,
-            durationRemMins = durationRemMins,
-            sleepEnabled = prefs.sleepModeEnabled,
-            onTimesChanged = onSetSleepTimes,
-            modifier = Modifier
-                .size(268.dp)
-                .testTag("sleep_circular_dial")
-        )
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // Bedtime & Wake clickable timestamps (exact Screenshot 9 layout)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly
+        // Atmospheric Midnight Indigo Hero Clock Dial Card
+        NeoStickerCard(
+            containerColor = MidnightIndigo,
+            borderColor = if (dark) AcidVolt.copy(alpha = 0.45f) else InkBlack,
+            shadowColor = if (dark) AcidVolt.copy(alpha = 0.3f) else InkBlack,
+            cornerRadius = 30.dp,
+            shadowOffset = 5.dp,
+            borderWidth = 2.dp,
+            modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable { timePickerTarget = TimePickTarget.BEDTIME }
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .testTag("sleep_bedtime_button")
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(MidnightIndigoMid, MidnightIndigo)
+                        )
+                    )
+                    .padding(horizontal = 16.dp, vertical = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Bedtime,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "Bedtime",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = SleepEvaluator.formatTime12h(bedtime),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
+                SleepCircularClockDial(
+                    bedtimeMinutes = bedtime,
+                    wakeMinutes = wake,
+                    durationHours = durationHours,
+                    durationRemMins = durationRemMins,
+                    sleepEnabled = prefs.sleepModeEnabled,
+                    onTimesChanged = onSetSleepTimes,
+                    modifier = Modifier
+                        .size(248.dp)
+                        .testTag("sleep_circular_dial")
                 )
-            }
 
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable { timePickerTarget = TimePickTarget.WAKE }
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .testTag("sleep_wake_button")
-            ) {
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Bedtime & Wake Floating Pop Tiles
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Notifications,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "Wake",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Surface(
+                        onClick = { timePickerTarget = TimePickTarget.BEDTIME },
+                        shape = RoundedCornerShape(18.dp),
+                        color = PureWhite.copy(alpha = 0.08f),
+                        border = BorderStroke(1.2.dp, AcidVolt.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("sleep_bedtime_button")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Bedtime,
+                                    contentDescription = null,
+                                    tint = AcidVolt,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "BEDTIME",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = AcidVolt
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = SleepEvaluator.formatTime12h(bedtime),
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = PureWhite
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = { timePickerTarget = TimePickTarget.WAKE },
+                        shape = RoundedCornerShape(18.dp),
+                        color = PureWhite.copy(alpha = 0.08f),
+                        border = BorderStroke(1.2.dp, PopCoral.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("sleep_wake_button")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Notifications,
+                                    contentDescription = null,
+                                    tint = PopCoral,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "WAKE UP",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = PopCoralBright
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = SleepEvaluator.formatTime12h(wake),
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = PureWhite
+                            )
+                        }
+                    }
                 }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = SleepEvaluator.formatTime12h(wake),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = WakeCrimson
-                )
             }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // "Custom Schedule by Day +" pill bar
-        Surface(
-            onClick = { showDayScheduleSheet = true },
-            shape = RoundedCornerShape(18.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(
-                    1.dp,
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-                    RoundedCornerShape(18.dp)
-                )
-                .testTag("sleep_custom_schedule_button")
+        // Weekly Schedule Sticker Card (48dp accessible touch targets)
+        NeoStickerCard(
+            containerColor = MaterialTheme.colorScheme.surface,
+            cornerRadius = 24.dp,
+            shadowOffset = 4.dp,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.CalendarMonth,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                val enabledDaysCount = uiState.daySchedules.count { it.enabled }
-                Text(
-                    text = "Custom Schedule by Day ($enabledDaysCount/7)",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = "Edit weekly schedule",
-                    tint = MaterialTheme.colorScheme.onSurface
-                )
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CalendarMonth,
+                            contentDescription = null,
+                            tint = HyperCobalt,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Weekly Schedule",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    TextButton(
+                        onClick = { showDayScheduleSheet = true },
+                        modifier = Modifier.testTag("sleep_custom_schedule_button")
+                    ) {
+                        Text(
+                            text = "Manage",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = HyperCobalt
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    val orderedDays = uiState.daySchedules.sortedBy { it.dayOfWeek }
+                    orderedDays.forEach { sched ->
+                        val shortLetter = SleepEvaluator.dayName(sched.dayOfWeek).take(1)
+                        Surface(
+                            onClick = { onUpdateDaySchedule(sched.copy(enabled = !sched.enabled)) },
+                            shape = CircleShape,
+                            color = Color.Transparent,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = if (sched.enabled) AcidVolt
+                                    else MaterialTheme.colorScheme.surfaceContainer,
+                                    border = BorderStroke(
+                                        1.2.dp,
+                                        if (sched.enabled) InkBlack
+                                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                                    ),
+                                    modifier = Modifier.size(38.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = shortLetter,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = if (sched.enabled) InkBlack
+                                            else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // 3 Compact Stat Cards in a Row (Alarm / Buffer time / Exempt apps — exact Screenshot 9!)
+        // 3 Pop Control Cards
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -316,13 +411,15 @@ fun SleepModeScreen(
                     Icon(
                         imageVector = Icons.Rounded.NotificationsActive,
                         contentDescription = null,
-                        tint = if (prefs.sleepReminderEnabled) FocusEmerald
+                        tint = if (prefs.sleepReminderEnabled) InkBlack
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(22.dp)
                     )
                 },
                 label = "Alarm",
-                value = if (prefs.sleepReminderEnabled) "On" else "Off",
+                value = if (prefs.sleepReminderEnabled) "ON" else "OFF",
+                highlighted = prefs.sleepReminderEnabled,
+                highlightColor = ButterYellow,
                 testTag = "sleep_alarm_card",
                 onClick = {
                     if (!prefs.sleepReminderEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -339,12 +436,15 @@ fun SleepModeScreen(
                     Icon(
                         imageVector = Icons.Outlined.HourglassTop,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        tint = if (prefs.sleepBufferMinutes > 0) InkBlack
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(22.dp)
                     )
                 },
-                label = "Buffer time",
-                value = if (prefs.sleepBufferMinutes == 0) "Off" else "${prefs.sleepBufferMinutes} min",
+                label = "Buffer",
+                value = if (prefs.sleepBufferMinutes == 0) "OFF" else "${prefs.sleepBufferMinutes}m",
+                highlighted = prefs.sleepBufferMinutes > 0,
+                highlightColor = MintSoda,
                 testTag = "sleep_buffer_card",
                 onClick = { showBufferDialog = true },
                 modifier = Modifier.weight(1f)
@@ -355,27 +455,31 @@ fun SleepModeScreen(
                     Icon(
                         imageVector = Icons.Outlined.CheckCircle,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        tint = if (exemptApps.isNotEmpty()) InkBlack
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(22.dp)
                     )
                 },
-                label = "Exempt apps",
-                value = if (exemptApps.isEmpty()) "None" else "${exemptApps.size} app${if (exemptApps.size > 1) "s" else ""}",
+                label = "Exempt",
+                value = if (exemptApps.isEmpty()) "NONE" else "${exemptApps.size} APP${if (exemptApps.size > 1) "S" else ""}",
+                highlighted = exemptApps.isNotEmpty(),
+                highlightColor = AcidVolt,
                 testTag = "sleep_exempt_card",
                 onClick = { showExemptSheet = true },
                 modifier = Modifier.weight(1f)
             )
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
-        // Full-Width Obsidian Pill Toggle CTA (exact Screenshot 9!)
+        // Master Toggle CTA Button
         Button(
             onClick = { onSetSleepMode(!prefs.sleepModeEnabled) },
             shape = CircleShape,
+            border = BorderStroke(1.8.dp, InkBlack),
             colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
+                containerColor = if (prefs.sleepModeEnabled) PopCoral else AcidVolt,
+                contentColor = if (prefs.sleepModeEnabled) PureWhite else InkBlack
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -389,15 +493,15 @@ fun SleepModeScreen(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = if (prefs.sleepModeEnabled) "Turn off Sleep Mode" else "Turn on Sleep Mode",
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+                text = if (prefs.sleepModeEnabled) "Pause After Hours" else "Activate After Hours",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold)
             )
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(104.dp))
     }
 
-    // Precision TimePicker Dialog
+    // TimePicker Dialog
     timePickerTarget?.let { target ->
         val initialMins = if (target == TimePickTarget.BEDTIME) bedtime else wake
         val pickerState = rememberTimePickerState(
@@ -433,16 +537,16 @@ fun SleepModeScreen(
         )
     }
 
-    // Buffer Time Selector Dialog
+    // Buffer Selector Dialog
     if (showBufferDialog) {
         val options = listOf(0, 15, 30, 45, 60)
         AlertDialog(
             onDismissRequest = { showBufferDialog = false },
-            title = { Text("Wind-Down Buffer Time", style = MaterialTheme.typography.titleLarge) },
+            title = { Text("Wind-Down Buffer", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Lock social feeds before bedtime so your brain can wind down peacefully.",
+                        text = "Lock feeds before bedtime so your brain actually powers down.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -454,14 +558,15 @@ fun SleepModeScreen(
                                 showBufferDialog = false
                             },
                             shape = RoundedCornerShape(14.dp),
-                            color = if (selected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.surfaceContainerLow,
+                            color = if (selected) AcidVolt
+                            else MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(1.2.dp, if (selected) InkBlack else Color.Transparent),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 text = if (mins == 0) "No buffer (lock at bedtime)" else "$mins minutes before bedtime",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (selected) MaterialTheme.colorScheme.onPrimary
+                                color = if (selected) InkBlack
                                 else MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                             )
@@ -475,12 +580,12 @@ fun SleepModeScreen(
         )
     }
 
-    // Exempt Apps Multi-Select Sheet
+    // Exempt Apps Sheet
     if (showExemptSheet) {
         ModalBottomSheet(
             onDismissRequest = { showExemptSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = MaterialTheme.colorScheme.background,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
             Column(
@@ -492,7 +597,7 @@ fun SleepModeScreen(
                 Text("Exempt Apps", style = MaterialTheme.typography.titleLarge)
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    "Exempt apps remain accessible during Sleep Mode hours.",
+                    "Exempt apps stay open during After Hours.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -524,12 +629,12 @@ fun SleepModeScreen(
         }
     }
 
-    // Custom Schedule by Day Sheet
+    // Day Schedule Sheet
     if (showDayScheduleSheet) {
         ModalBottomSheet(
             onDismissRequest = { showDayScheduleSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = MaterialTheme.colorScheme.background,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
         ) {
             Column(
@@ -542,14 +647,15 @@ fun SleepModeScreen(
                 Text("Schedule by Day", style = MaterialTheme.typography.titleLarge)
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    "Choose which days Sleep Mode automatically locks social feeds.",
+                    "Pick which nights After Hours locks your social feeds.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(14.dp))
                 Surface(
                     shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.4.dp, InkBlack)
                 ) {
                     Column {
                         uiState.daySchedules.forEachIndexed { idx, sched ->
@@ -568,7 +674,7 @@ fun SleepModeScreen(
                                         text = if (sched.enabled) {
                                             "${SleepEvaluator.formatTime12h(bedtime)} – ${SleepEvaluator.formatTime12h(wake)}"
                                         } else {
-                                            "Sleep Mode off"
+                                            "Off"
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -580,14 +686,15 @@ fun SleepModeScreen(
                                         onUpdateDaySchedule(sched.copy(enabled = enabled))
                                     },
                                     colors = SwitchDefaults.colors(
-                                        checkedThumbColor = Color.White,
-                                        checkedTrackColor = FocusEmeraldBright
+                                        checkedThumbColor = InkBlack,
+                                        checkedTrackColor = AcidVolt,
+                                        checkedBorderColor = InkBlack
                                     )
                                 )
                             }
                             if (idx < uiState.daySchedules.lastIndex) {
                                 HorizontalDivider(
-                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
+                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
                                     modifier = Modifier.padding(horizontal = 16.dp)
                                 )
                             }
@@ -601,10 +708,10 @@ fun SleepModeScreen(
     if (showInfoDialog) {
         AlertDialog(
             onDismissRequest = { showInfoDialog = false },
-            title = { Text("About Sleep Mode", style = MaterialTheme.typography.titleLarge) },
+            title = { Text("About After Hours", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Text(
-                    "Drag the moon (Bedtime) or red bell (Wake) handle around the 24-hour clock dial—or tap either timestamp directly. When enabled, FocusLite protects your sleep window and wind-down buffer by blocking non-exempt apps until morning.",
+                    "Drag the volt moon (Bedtime) or coral bell (Wake) around the 24-hour dial — or tap either tile below. ZappFeed locks distracting feeds until morning so you can actually rest.",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
@@ -633,14 +740,7 @@ private fun SleepCircularClockDial(
     var draftBed by remember(bedtimeMinutes) { mutableIntStateOf(bedtimeMinutes) }
     var draftWake by remember(wakeMinutes) { mutableIntStateOf(wakeMinutes) }
 
-    val trackColor = MaterialTheme.colorScheme.surfaceContainer
-    val arcColor = if (sleepEnabled) MaterialTheme.colorScheme.onBackground
-    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-    val tickColor = MaterialTheme.colorScheme.outline
-    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-
     fun minutesToAngleRad(mins: Int): Double {
-        // 00:00 (midnight) at top (-90 deg), 6:00 right (0 deg), 12:00 bottom (90 deg), 18:00 left (180 deg)
         val deg = (mins / 1440.0) * 360.0 - 90.0
         return deg * PI / 180.0
     }
@@ -657,7 +757,7 @@ private fun SleepCircularClockDial(
             detectDragGestures(
                 onDragStart = { startOffset ->
                     val center = Offset(size.width / 2f, size.height / 2f)
-                    val radius = (minOf(size.width, size.height) / 2f) - 24.dp.toPx()
+                    val radius = (minOf(size.width, size.height) / 2f) - 22.dp.toPx()
                     val bedRad = minutesToAngleRad(latestBed)
                     val wakeRad = minutesToAngleRad(latestWake)
                     val bedPos = Offset(
@@ -706,23 +806,23 @@ private fun SleepCircularClockDial(
             val arcTopLeft = Offset(center.x - radius, center.y - radius)
             val arcSize = Size(radius * 2f, radius * 2f)
 
-            // Outer mist ring
             drawCircle(
-                color = trackColor,
+                color = PureWhite.copy(alpha = 0.09f),
                 radius = radius,
                 center = center,
                 style = Stroke(width = strokeW)
             )
 
-            // Inner clock dial subtle ticks (24 ticks)
+            // Crisp clock tick marks
             val innerTickOuter = radius - strokeW * 0.72f
-            val innerTickInner = innerTickOuter - 7.dp.toPx()
+            val innerTickInner = innerTickOuter - 6.dp.toPx()
             for (h in 0 until 24) {
                 val rad = (h * 15.0 - 90.0) * PI / 180.0
                 val isMajor = h % 6 == 0
                 val startR = if (isMajor) innerTickInner - 3.dp.toPx() else innerTickInner
                 drawLine(
-                    color = if (isMajor) labelColor.copy(alpha = 0.65f) else tickColor,
+                    color = if (isMajor) AcidVolt.copy(alpha = 0.8f)
+                    else PureWhite.copy(alpha = 0.2f),
                     start = Offset(
                         center.x + (startR * cos(rad)).toFloat(),
                         center.y + (startR * sin(rad)).toFloat()
@@ -736,13 +836,21 @@ private fun SleepCircularClockDial(
                 )
             }
 
-            // Sleep arc sweep
+            // Neon sweep gradient arc
             val startAngle = (draftBed / 1440f) * 360f - 90f
             val sweepMinutes = SleepEvaluator.sleepDurationMinutes(draftBed, draftWake)
             val sweepAngle = (sweepMinutes / 1440f) * 360f
 
             drawArc(
-                color = arcColor,
+                brush = if (sleepEnabled) {
+                    Brush.sweepGradient(
+                        listOf(HyperCobalt, AcidVolt, MintSoda, HyperCobalt)
+                    )
+                } else {
+                    Brush.sweepGradient(
+                        listOf(PureWhite.copy(alpha = 0.28f), PureWhite.copy(alpha = 0.28f))
+                    )
+                },
                 startAngle = startAngle,
                 sweepAngle = sweepAngle,
                 useCenter = false,
@@ -751,92 +859,75 @@ private fun SleepCircularClockDial(
                 style = Stroke(width = strokeW, cap = StrokeCap.Round)
             )
 
-            // Bedtime handle circle
+            // Bedtime handle (Acid Volt moon)
             val bedRad = minutesToAngleRad(draftBed)
             val bedCenter = Offset(
                 center.x + (radius * cos(bedRad)).toFloat(),
                 center.y + (radius * sin(bedRad)).toFloat()
             )
+            drawCircle(color = MidnightIndigo, radius = 15.dp.toPx(), center = bedCenter)
+            drawCircle(color = AcidVolt, radius = 15.dp.toPx(), center = bedCenter, style = Stroke(width = 2.4.dp.toPx()))
+            drawCircle(color = AcidVolt, radius = 5.5.dp.toPx(), center = bedCenter)
             drawCircle(
-                color = CharcoalSoft,
-                radius = 16.dp.toPx(),
-                center = bedCenter
-            )
-            // Small crescent moon glyph inside bedtime handle
-            drawCircle(
-                color = Color.White,
-                radius = 6.dp.toPx(),
-                center = bedCenter
-            )
-            drawCircle(
-                color = CharcoalSoft,
-                radius = 5.dp.toPx(),
-                center = Offset(bedCenter.x + 3.dp.toPx(), bedCenter.y - 2.dp.toPx())
+                color = MidnightIndigo,
+                radius = 4.5.dp.toPx(),
+                center = Offset(bedCenter.x + 2.8.dp.toPx(), bedCenter.y - 1.8.dp.toPx())
             )
 
-            // Wake handle circle (red bell center)
+            // Wake handle (Pop Coral dot)
             val wakeRad = minutesToAngleRad(draftWake)
             val wakeCenter = Offset(
                 center.x + (radius * cos(wakeRad)).toFloat(),
                 center.y + (radius * sin(wakeRad)).toFloat()
             )
-            drawCircle(
-                color = CharcoalSoft,
-                radius = 16.dp.toPx(),
-                center = wakeCenter
-            )
-            drawCircle(
-                color = WakeCrimson,
-                radius = 6.5.dp.toPx(),
-                center = wakeCenter
-            )
+            drawCircle(color = MidnightIndigo, radius = 15.dp.toPx(), center = wakeCenter)
+            drawCircle(color = PopCoral, radius = 15.dp.toPx(), center = wakeCenter, style = Stroke(width = 2.4.dp.toPx()))
+            drawCircle(color = PopCoral, radius = 6.dp.toPx(), center = wakeCenter)
         }
 
-        // 24-hour cardinal labels (0, 6, 12, 18)
         Text(
             text = "0",
             style = MaterialTheme.typography.labelSmall,
-            color = labelColor,
+            color = PureWhite.copy(alpha = 0.65f),
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 56.dp)
+                .padding(top = 52.dp)
         )
         Text(
             text = "6",
             style = MaterialTheme.typography.labelSmall,
-            color = labelColor,
+            color = PureWhite.copy(alpha = 0.65f),
             modifier = Modifier
                 .align(Alignment.CenterEnd)
-                .padding(end = 56.dp)
+                .padding(end = 52.dp)
         )
         Text(
             text = "12",
             style = MaterialTheme.typography.labelSmall,
-            color = labelColor,
+            color = PureWhite.copy(alpha = 0.65f),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 56.dp)
+                .padding(bottom = 52.dp)
         )
         Text(
             text = "18",
             style = MaterialTheme.typography.labelSmall,
-            color = labelColor,
+            color = PureWhite.copy(alpha = 0.65f),
             modifier = Modifier
                 .align(Alignment.CenterStart)
-                .padding(start = 52.dp)
+                .padding(start = 48.dp)
         )
 
-        // Center Sleep Duration Readout ("7h 15m / Sleep")
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = if (durationRemMins == 0) "${durationHours}h" else "${durationHours}h ${durationRemMins}m",
                 style = MaterialTheme.typography.headlineLarge,
-                color = MaterialTheme.colorScheme.onBackground
+                color = PureWhite
             )
             Text(
-                text = "Sleep",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                text = "OFFLINE WINDOW",
+                style = MaterialTheme.typography.labelSmall,
+                color = AcidVolt
             )
         }
     }
@@ -847,21 +938,19 @@ private fun SleepOptionCard(
     icon: @Composable () -> Unit,
     label: String,
     value: String,
+    highlighted: Boolean,
+    highlightColor: Color,
     testTag: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    NeoStickerCard(
+        containerColor = if (highlighted) highlightColor else MaterialTheme.colorScheme.surface,
+        cornerRadius = 20.dp,
+        shadowOffset = 3.dp,
         onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = modifier
-            .height(104.dp)
-            .border(
-                1.dp,
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-                RoundedCornerShape(20.dp)
-            )
+            .height(100.dp)
             .testTag(testTag)
     ) {
         Column(
@@ -872,19 +961,20 @@ private fun SleepOptionCard(
             verticalArrangement = Arrangement.Center
         ) {
             icon()
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(7.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (highlighted) InkBlack else MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
                 maxLines = 1
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = value,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (highlighted) InkBlack.copy(alpha = 0.72f)
+                else MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 maxLines = 1
             )

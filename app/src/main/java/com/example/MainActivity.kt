@@ -47,6 +47,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -57,6 +58,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.domain.AppLanguage
+import com.example.domain.LocalAppStrings
+import com.example.domain.appStringsFor
 import com.example.ui.FocusUiState
 import com.example.ui.FocusViewModel
 import com.example.ui.MainTab
@@ -66,6 +70,7 @@ import com.example.ui.screens.ScreenTimeScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SleepModeScreen
 import com.example.ui.screens.SocialBrowserScreen
+import com.example.ui.screens.onboarding.OnboardingScreen
 import com.example.ui.theme.FocusLiteTheme
 
 class MainActivity : ComponentActivity() {
@@ -153,74 +158,127 @@ fun FocusLiteApp(
         return
     }
 
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-    ) {
-        val useNavRail = maxWidth >= 600.dp
+    val currentLanguage = remember(uiState.preferences.appLanguageCode) {
+        AppLanguage.fromCode(uiState.preferences.appLanguageCode)
+    }
+    val strings = remember(currentLanguage) { appStringsFor(currentLanguage) }
 
-        if (useNavRail) {
-            Row(
+    CompositionLocalProvider(LocalAppStrings provides strings) {
+        if (!uiState.preferencesLoaded) {
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-            ) {
-                NavigationRail(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.background)
+            )
+            return@CompositionLocalProvider
+        }
+
+        if (!uiState.preferences.onboardingCompleted) {
+            OnboardingScreen(
+                currentLanguage = currentLanguage,
+                onSelectLanguage = { lang -> viewModel.setAppLanguage(lang.code) },
+                initialBedtimeMinutes = uiState.preferences.defaultBedtimeMinutes,
+                initialWakeMinutes = uiState.preferences.defaultWakeMinutes,
+                onComplete = { platforms, triggers, goal, ageRange, scrollHours, dailyGoal, sleepOn, bed, wake, strict ->
+                    viewModel.completeOnboarding(
+                        selectedPlatforms = platforms,
+                        triggers = triggers,
+                        focusGoal = goal,
+                        ageRange = ageRange,
+                        dailyScrollHours = scrollHours,
+                        dailyGoalMinutes = dailyGoal,
+                        sleepModeEnabled = sleepOn,
+                        bedtimeMinutes = bed,
+                        wakeMinutes = wake,
+                        strictModeEnabled = strict
+                    )
+                }
+            )
+            return@CompositionLocalProvider
+        }
+
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+        ) {
+            val useNavRail = maxWidth >= 600.dp
+
+            if (useNavRail) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
                 ) {
-                    mainTabs.forEach { item ->
-                        val selected = uiState.currentTab == item.tab
-                        NavigationRailItem(
-                            selected = selected,
-                            onClick = { viewModel.selectTab(item.tab) },
-                            icon = {
-                                Icon(
-                                    imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                                    contentDescription = item.label
-                                )
-                            },
-                            modifier = Modifier.testTag(item.testTag)
-                        )
+                    NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.fillMaxHeight()
+                    ) {
+                        mainTabs.forEach { item ->
+                            val selected = uiState.currentTab == item.tab
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { viewModel.selectTab(item.tab) },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                        contentDescription = item.label
+                                    )
+                                },
+                                modifier = Modifier.testTag(item.testTag)
+                            )
+                        }
+                    }
+                    VerticalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                    Scaffold(
+                        snackbarHost = { SnackbarHost(snackbarHostState) },
+                        containerColor = MaterialTheme.colorScheme.background,
+                        contentWindowInsets = WindowInsets(0, 0, 0, 0)
+                    ) { innerPadding ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            TabContent(uiState = uiState, viewModel = viewModel)
+                        }
                     }
                 }
-                VerticalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+            } else {
                 Scaffold(
-                    snackbarHost = { SnackbarHost(snackbarHostState) },
+                    snackbarHost = {
+                        SnackbarHost(
+                            hostState = snackbarHostState,
+                            modifier = Modifier
+                                .navigationBarsPadding()
+                                .padding(bottom = 84.dp)
+                        )
+                    },
                     containerColor = MaterialTheme.colorScheme.background,
                     contentWindowInsets = WindowInsets(0, 0, 0, 0)
                 ) { innerPadding ->
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(innerPadding),
-                        contentAlignment = Alignment.TopCenter
+                            .padding(innerPadding)
                     ) {
-                        TabContent(uiState = uiState, viewModel = viewModel)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding(),
+                            contentAlignment = Alignment.TopCenter
+                        ) {
+                            TabContent(uiState = uiState, viewModel = viewModel)
+                        }
+                        Box(modifier = Modifier.align(Alignment.BottomCenter)) {
+                            MinimalistBottomBar(
+                                currentTab = uiState.currentTab,
+                                onSelectTab = viewModel::selectTab
+                            )
+                        }
                     }
-                }
-            }
-        } else {
-            Scaffold(
-                snackbarHost = { SnackbarHost(snackbarHostState) },
-                containerColor = MaterialTheme.colorScheme.background,
-                contentWindowInsets = WindowInsets.safeDrawing,
-                bottomBar = {
-                    MinimalistBottomBar(
-                        currentTab = uiState.currentTab,
-                        onSelectTab = viewModel::selectTab
-                    )
-                }
-            ) { innerPadding ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                    contentAlignment = Alignment.TopCenter
-                ) {
-                    TabContent(uiState = uiState, viewModel = viewModel)
                 }
             }
         }
@@ -281,9 +339,11 @@ private fun TabContent(
                 onToggleStrictMode = viewModel::setStrictMode,
                 onSetDailyGoal = viewModel::setDailyGoalMinutes,
                 onSetThemeMode = viewModel::setThemeMode,
+                onSetLanguage = { lang -> viewModel.setAppLanguage(lang.code) },
                 onRestoreLinkBanner = { viewModel.setLinkBannerDismissed(false) },
                 onClearCookies = viewModel::clearBrowserCookies,
                 onResetHistory = viewModel::clearScreenTimeHistory,
+                onReplayOnboarding = viewModel::replayOnboarding,
                 onBack = { viewModel.selectTab(MainTab.HOME) }
             )
         }
@@ -291,57 +351,87 @@ private fun TabContent(
 }
 
 /**
- * Clean 5-icon minimalist bottom bar matching SocialLite's monochrome aesthetic
- * with full 48dp+ touch targets and navigationBarsPadding() inset safety.
+ * Offline Club floating neo-pop capsule dock:
+ * Bold jet-black pill with Acid Volt active tab highlight & crisp hover shadow.
  */
 @Composable
 private fun MinimalistBottomBar(
     currentTab: MainTab,
     onSelectTab: (MainTab) -> Unit
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 0.dp
+    val dockBg = com.example.ui.theme.InkBlack
+    val dockBorder = com.example.ui.theme.OledBorder
+    val volt = com.example.ui.theme.AcidVolt
+    val pureWhite = com.example.ui.theme.PureWhite
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            HorizontalDivider(
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
-                modifier = Modifier.align(Alignment.TopCenter)
-            )
+        Surface(
+            shape = CircleShape,
+            color = dockBg,
+            shadowElevation = 0.dp,
+            tonalElevation = 0.dp,
+            border = androidx.compose.foundation.BorderStroke(
+                width = 1.6.dp,
+                color = dockBorder
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .navigationBarsPadding()
                     .height(64.dp)
-                    .padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.SpaceAround,
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                val strings = LocalAppStrings.current
                 mainTabs.forEach { item ->
                     val selected = currentTab == item.tab
-                    Box(
+                    val shortLabel = when (item.tab) {
+                        MainTab.SLEEP -> strings.navSleep
+                        MainTab.STATS -> strings.navStats
+                        MainTab.HOME -> strings.navFeed
+                        MainTab.APPS -> strings.navApps
+                        MainTab.SETTINGS -> strings.navPrefs
+                    }
+                    Surface(
+                        onClick = { onSelectTab(item.tab) },
+                        shape = CircleShape,
+                        color = if (selected) volt
+                        else androidx.compose.ui.graphics.Color.Transparent,
                         modifier = Modifier
-                            .size(52.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (selected) MaterialTheme.colorScheme.surfaceContainer
-                                else MaterialTheme.colorScheme.surface
-                            )
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = { onSelectTab(item.tab) }
-                            )
-                            .testTag(item.testTag),
-                        contentAlignment = Alignment.Center
+                            .height(48.dp)
+                            .testTag(item.testTag)
                     ) {
-                        Icon(
-                            imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                            contentDescription = item.label,
-                            tint = if (selected) MaterialTheme.colorScheme.onBackground
-                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                            modifier = Modifier.size(25.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(
+                                horizontal = if (selected) 15.dp else 12.dp
+                            ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                                contentDescription = item.label,
+                                tint = if (selected) dockBg
+                                else pureWhite.copy(alpha = 0.68f),
+                                modifier = Modifier.size(21.dp)
+                            )
+                            androidx.compose.animation.AnimatedVisibility(visible = selected) {
+                                androidx.compose.material3.Text(
+                                    text = shortLabel,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = dockBg,
+                                    maxLines = 1
+                                )
+                            }
+                        }
                     }
                 }
             }

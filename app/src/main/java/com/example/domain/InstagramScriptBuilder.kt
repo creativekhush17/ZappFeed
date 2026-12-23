@@ -444,10 +444,13 @@ object InstagramScriptBuilder {
                         return response.clone().text().then(function(bodyText) {
                           var updated = transformResponseText(bodyText, urlStr, window.__flIgCfg || initialCfg);
                           if (updated !== null) {
+                            var cleanHeaders = new Headers(response.headers);
+                            cleanHeaders.delete('content-length');
+                            cleanHeaders.delete('content-encoding');
                             return new Response(updated, {
                               status: response.status,
                               statusText: response.statusText,
-                              headers: response.headers
+                              headers: cleanHeaders
                             });
                           }
                           return response;
@@ -675,7 +678,7 @@ object InstagramScriptBuilder {
                       if (cfg.blockSecondary) {
                         e.preventDefault();
                         e.stopImmediatePropagation();
-                        notifyRouteBlock('DM Reels blocked by FocusLite');
+                        notifyRouteBlock('DM Reels blocked by ZappFeed');
                         return false;
                       }
                       if (shortcode) {
@@ -699,7 +702,7 @@ object InstagramScriptBuilder {
                       if (cfg.blockSecondary) {
                         e.preventDefault();
                         e.stopImmediatePropagation();
-                        notifyRouteBlock('Story Reels blocked by FocusLite');
+                        notifyRouteBlock('Story Reels blocked by ZappFeed');
                         return false;
                       }
                       if (shortcode) {
@@ -715,7 +718,7 @@ object InstagramScriptBuilder {
                     e.preventDefault();
                     e.stopPropagation();
                     e.stopImmediatePropagation();
-                    notifyRouteBlock('Reels blocked by FocusLite');
+                    notifyRouteBlock('Reels blocked by ZappFeed');
                     return false;
                   }
                 }, true);
@@ -766,7 +769,7 @@ object InstagramScriptBuilder {
 
                   var path = (window.location.pathname || '/').toLowerCase();
                   if (isGeneralReelsPath(path)) {
-                    revokePermitAndReturn('Reels blocked by FocusLite');
+                    revokePermitAndReturn('Reels blocked by ZappFeed');
                     return;
                   }
                   var sc = extractShortcode(path);
@@ -774,7 +777,7 @@ object InstagramScriptBuilder {
                     var scope = window.__flIgScope;
                     var permitted = scope && scope.shortcode && scope.shortcode.toLowerCase() === sc.toLowerCase();
                     if (!permitted || cfg.blockSecondary) {
-                      var msg = (scope && scope.shortcode) ? 'Single shared Reel — scrolling locked' : 'Reels blocked by FocusLite';
+                      var msg = (scope && scope.shortcode) ? 'Single shared Reel — scrolling locked' : 'Reels blocked by ZappFeed';
                       revokePermitAndReturn(msg);
                       return;
                     }

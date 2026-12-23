@@ -18,7 +18,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -87,9 +87,10 @@ fun PlatformRulesBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = MaterialTheme.colorScheme.background,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
+        val palette = platformPopPalette(platform)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -97,7 +98,7 @@ fun PlatformRulesBottomSheet(
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 32.dp)
         ) {
-            // Header row: Platform Title centered + Done pill on right
+            // Header row: Platform Title centered + Acid Volt Done pill on right
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -108,7 +109,7 @@ fun PlatformRulesBottomSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    PlatformBadgeIcon(platform = platform, size = 28.dp)
+                    PlatformBadgeIcon(platform = platform, size = 30.dp)
                     Text(
                         text = platform.displayName,
                         style = MaterialTheme.typography.titleLarge,
@@ -119,7 +120,8 @@ fun PlatformRulesBottomSheet(
                 Surface(
                     onClick = onDismiss,
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    color = com.example.ui.theme.AcidVolt,
+                    border = androidx.compose.foundation.BorderStroke(1.4.dp, com.example.ui.theme.InkBlack),
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .testTag("rules_sheet_done_button")
@@ -127,7 +129,7 @@ fun PlatformRulesBottomSheet(
                     Text(
                         text = "Done",
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = com.example.ui.theme.InkBlack,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                 }
@@ -135,15 +137,16 @@ fun PlatformRulesBottomSheet(
 
             // Section 1: Blocking
             Text(
-                text = "Blocking",
-                style = MaterialTheme.typography.titleSmall,
+                text = "BLOCKING",
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 6.dp, bottom = 10.dp)
             )
 
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = palette.tintBackground,
+                border = androidx.compose.foundation.BorderStroke(1.5.dp, com.example.ui.theme.InkBlack),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column {
@@ -159,7 +162,7 @@ fun PlatformRulesBottomSheet(
                         }
                     )
                     HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f),
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                     RuleToggleRow(
@@ -202,15 +205,16 @@ fun PlatformRulesBottomSheet(
 
             // Section 2: Advanced Settings
             Text(
-                text = "Advanced Settings",
-                style = MaterialTheme.typography.titleSmall,
+                text = "ADVANCED",
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 6.dp, bottom = 10.dp)
             )
 
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = MaterialTheme.colorScheme.surface,
+                border = androidx.compose.foundation.BorderStroke(1.5.dp, com.example.ui.theme.InkBlack),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column {
@@ -309,12 +313,9 @@ private fun RuleToggleRow(
             color = MaterialTheme.colorScheme.onSurface
         )
         if (helpText != null && onHelpClick != null) {
-            IconButton(
-                onClick = onHelpClick,
-                modifier = Modifier.size(32.dp)
-            ) {
+            IconButton(onClick = onHelpClick) {
                 Icon(
-                    imageVector = Icons.Outlined.HelpOutline,
+                    imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
                     contentDescription = "Info about $label",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)
@@ -336,10 +337,11 @@ private fun RuleToggleRow(
             onCheckedChange = onCheckedChange,
             modifier = Modifier.testTag(testTag),
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = FocusEmeraldBright,
+                checkedThumbColor = com.example.ui.theme.InkBlack,
+                checkedTrackColor = com.example.ui.theme.AcidVolt,
+                checkedBorderColor = com.example.ui.theme.InkBlack,
                 uncheckedThumbColor = Color.White,
-                uncheckedTrackColor = MaterialTheme.colorScheme.outline,
+                uncheckedTrackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
                 uncheckedBorderColor = Color.Transparent
             )
         )
@@ -403,18 +405,18 @@ fun StrictHoldUnlockDialog(
                     progress = { animatedProgress },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(8.dp)
+                        .height(10.dp)
                         .clip(CircleShape),
-                    color = MaterialTheme.colorScheme.primary,
+                    color = com.example.ui.theme.AcidVolt,
                     trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
                 )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(CircleShape)
                         .background(
-                            if (isHolding) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.surfaceContainer
+                            if (isHolding) com.example.ui.theme.PopCoral
+                            else com.example.ui.theme.AcidVolt
                         )
                         .pointerInput(Unit) {
                             detectTapGestures(
@@ -432,8 +434,7 @@ fun StrictHoldUnlockDialog(
                     Text(
                         text = if (isHolding) "Keep holding..." else "Hold for ${holdSeconds}s to unlock",
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (isHolding) MaterialTheme.colorScheme.onPrimary
-                        else MaterialTheme.colorScheme.onSurface
+                        color = if (isHolding) Color.White else com.example.ui.theme.InkBlack
                     )
                 }
             }

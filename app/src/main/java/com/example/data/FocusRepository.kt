@@ -94,6 +94,28 @@ class FocusRepository(
     suspend fun setDailyGoalMinutes(minutes: Int) = preferences.setDailyGoalMinutes(minutes)
     suspend fun setThemeMode(mode: ThemeMode) = preferences.setThemeMode(mode)
     suspend fun setLinkBannerDismissed(dismissed: Boolean) = preferences.setLinkBannerDismissed(dismissed)
+    suspend fun setOnboardingCompleted(completed: Boolean) = preferences.setOnboardingCompleted(completed)
+    suspend fun setAppLanguageCode(code: String) = preferences.setAppLanguageCode(code)
+
+    suspend fun saveOnboardingPreferences(
+        dailyGoalMinutes: Int,
+        sleepModeEnabled: Boolean,
+        bedtimeMinutes: Int,
+        wakeMinutes: Int,
+        strictModeEnabled: Boolean,
+        userFocusGoal: String,
+        dailyScrollHoursEstimate: Float,
+        onboardingAgeRange: String
+    ) = preferences.saveOnboardingPreferences(
+        dailyGoalMinutes = dailyGoalMinutes,
+        sleepModeEnabled = sleepModeEnabled,
+        bedtimeMinutes = bedtimeMinutes,
+        wakeMinutes = wakeMinutes,
+        strictModeEnabled = strictModeEnabled,
+        userFocusGoal = userFocusGoal,
+        dailyScrollHoursEstimate = dailyScrollHoursEstimate,
+        onboardingAgeRange = onboardingAgeRange
+    )
 
     companion object {
         fun todayIso(): String {

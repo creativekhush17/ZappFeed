@@ -8,58 +8,62 @@ import androidx.compose.runtime.Composable
 import com.example.data.local.ThemeMode
 
 private val LightColors = lightColorScheme(
-    primary = Obsidian,
+    primary = InkBlack,
     onPrimary = PureWhite,
-    primaryContainer = SurfacePill,
-    onPrimaryContainer = Obsidian,
-    secondary = FocusEmerald,
+    primaryContainer = AcidVolt,
+    onPrimaryContainer = InkBlack,
+    secondary = HyperCobalt,
     onSecondary = PureWhite,
-    secondaryContainer = ColorTokens.EmeraldSoftLight,
-    onSecondaryContainer = FocusEmerald,
-    tertiary = WakeCrimson,
+    secondaryContainer = AcidVoltSoftLight,
+    onSecondaryContainer = InkBlack,
+    tertiary = PopCoral,
     onTertiary = PureWhite,
-    background = PureWhite,
-    onBackground = Obsidian,
-    surface = PureWhite,
-    onSurface = Obsidian,
-    surfaceVariant = MistGray,
-    onSurfaceVariant = SlateMuted,
-    surfaceContainerLowest = PureWhite,
-    surfaceContainerLow = Alabaster,
-    surfaceContainer = MistGray,
-    surfaceContainerHigh = SurfacePill,
-    outline = HairlineLight,
-    outlineVariant = HairlineLight
+    tertiaryContainer = PopCoralSoftLight,
+    onTertiaryContainer = InkBlack,
+    background = ZineCream,
+    onBackground = InkBlack,
+    surface = ZinePaper,
+    onSurface = InkBlack,
+    surfaceVariant = ZineWash,
+    onSurfaceVariant = InkMuted,
+    surfaceContainerLowest = ZinePaper,
+    surfaceContainerLow = ZinePaper,
+    surfaceContainer = ZineWash,
+    surfaceContainerHigh = ZineWashDeep,
+    outline = ColorTokens.LightOutline,
+    outlineVariant = ColorTokens.LightOutlineSoft
 )
 
 private val DarkColors = darkColorScheme(
-    primary = PureWhite,
-    onPrimary = Obsidian,
-    primaryContainer = DarkSurfaceElevated,
-    onPrimaryContainer = DarkTextPrimary,
-    secondary = FocusEmeraldBright,
-    onSecondary = Obsidian,
-    secondaryContainer = ColorTokens.EmeraldSoftDark,
-    onSecondaryContainer = FocusEmeraldBright,
-    tertiary = WakeCrimson,
+    primary = AcidVolt,
+    onPrimary = InkBlack,
+    primaryContainer = HyperCobalt,
+    onPrimaryContainer = PureWhite,
+    secondary = MintSoda,
+    onSecondary = InkBlack,
+    secondaryContainer = AcidVoltSoftDark,
+    onSecondaryContainer = AcidVolt,
+    tertiary = PopCoral,
     onTertiary = PureWhite,
-    background = DarkCanvas,
-    onBackground = DarkTextPrimary,
-    surface = DarkCanvas,
-    onSurface = DarkTextPrimary,
-    surfaceVariant = DarkSurface,
-    onSurfaceVariant = DarkTextMuted,
-    surfaceContainerLowest = DarkCanvas,
-    surfaceContainerLow = DarkSurface,
-    surfaceContainer = DarkSurfaceElevated,
-    surfaceContainerHigh = DarkHairline,
-    outline = DarkHairline,
-    outlineVariant = DarkHairline
+    tertiaryContainer = PopCoralSoftDark,
+    onTertiaryContainer = PopCoralBright,
+    background = OledBlack,
+    onBackground = OledTextPrimary,
+    surface = OledSurface,
+    onSurface = OledTextPrimary,
+    surfaceVariant = OledElevated,
+    onSurfaceVariant = OledTextMuted,
+    surfaceContainerLowest = OledBlack,
+    surfaceContainerLow = OledSurface,
+    surfaceContainer = OledElevated,
+    surfaceContainerHigh = OledHigh,
+    outline = OledBorder,
+    outlineVariant = OledBorder
 )
 
 private object ColorTokens {
-    val EmeraldSoftLight = androidx.compose.ui.graphics.Color(0xFFDCFCE7)
-    val EmeraldSoftDark = androidx.compose.ui.graphics.Color(0xFF143521)
+    val LightOutline = InkBlack.copy(alpha = 0.88f)
+    val LightOutlineSoft = InkBlack.copy(alpha = 0.16f)
 }
 
 @Composable

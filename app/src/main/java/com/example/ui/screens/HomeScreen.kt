@@ -1,17 +1,18 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,21 +22,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
-import androidx.compose.material.icons.outlined.OpenInBrowser
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -55,29 +56,43 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.lerp
 import com.example.data.local.PlatformRuleEntity
 import com.example.domain.SleepEvaluator
 import com.example.model.SocialPlatform
 import com.example.ui.FocusUiState
 import com.example.ui.components.FocusLiteMonogramBadge
+import com.example.ui.components.NeoStickerCard
 import com.example.ui.components.PlatformBadgeIcon
 import com.example.ui.components.PlatformRulesBottomSheet
+import com.example.ui.components.StickerTagPill
 import com.example.ui.components.StrictHoldUnlockDialog
-import com.example.ui.theme.FocusEmerald
-import kotlin.math.absoluteValue
+import com.example.ui.components.isDarkSurfaceTheme
+import com.example.ui.components.platformPopPalette
+import com.example.ui.theme.AcidVolt
+import com.example.ui.theme.ButterYellow
+import com.example.ui.theme.HyperCobalt
+import com.example.ui.theme.HyperCobaltDeep
+import com.example.ui.theme.InkBlack
+import com.example.ui.theme.MintSoda
+import com.example.ui.theme.PopCoral
+import com.example.ui.theme.PureWhite
 
+/**
+ * Offline Club — Gen-Z Social Anti-Scroll Feed Deck.
+ * Features a Hyper-Cobalt Vibe Check hero card with hard neo-pop shadow,
+ * a Stories-style quick-launch tray, and pop-tinted 2x2 platform sticker cards.
+ */
 @Composable
 fun HomeScreen(
     uiState: FocusUiState,
@@ -91,27 +106,26 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     val connected = uiState.connectedPlatforms
-    val initialIndex = remember(connected, uiState.selectedHomePlatform) {
-        connected.indexOf(uiState.selectedHomePlatform).coerceAtLeast(0)
-    }
-    val pagerState = rememberPagerState(initialPage = initialIndex, pageCount = { connected.size })
-
-    LaunchedEffect(pagerState.currentPage, connected) {
-        val focused = connected.getOrNull(pagerState.currentPage)
-        if (focused != null && focused != uiState.selectedHomePlatform) {
-            onPlatformFocused(focused)
-        }
-    }
-
-    val activePlatform = connected.getOrElse(pagerState.currentPage) { SocialPlatform.INSTAGRAM }
+    val activePlatform = uiState.selectedHomePlatform.takeIf { it in connected }
+        ?: connected.firstOrNull()
+        ?: SocialPlatform.INSTAGRAM
     val activeRule = uiState.ruleFor(activePlatform)
-    val todaySecsForActive = uiState.todaySecondsFor(activePlatform)
-    val sleepLock = uiState.sleepStatusFor(activePlatform)
+    val totalFilteredToday =
+        uiState.todayAdsBlocked + uiState.todaySuggestedBlocked + uiState.todayShortFormBlocked
+    val dark = isDarkSurfaceTheme()
 
-    var showRulesSheet by remember { mutableStateOf(false) }
+    var showRulesSheetFor by remember { mutableStateOf<SocialPlatform?>(null) }
     var showLinkDialog by remember { mutableStateOf(false) }
     var showStrictDialog by remember { mutableStateOf(false) }
     var showStrictUnlockDialog by remember { mutableStateOf(false) }
+
+    var animateHero by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { animateHero = true }
+    val ringSweep by animateFloatAsState(
+        targetValue = if (animateHero) uiState.lockedInScorePercent / 100f else 0f,
+        animationSpec = tween(durationMillis = 750, easing = FastOutSlowInEasing),
+        label = "homeHeroScoreSweep"
+    )
 
     Column(
         modifier = modifier
@@ -121,9 +135,9 @@ fun HomeScreen(
             .widthIn(max = 600.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        // Top Bar: FocusLite brand mark + Strict Scroll Lock pill
+        // Editorial Sticker Header + Lock Toggle Pill
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -131,14 +145,40 @@ fun HomeScreen(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 10.dp)
             ) {
-                FocusLiteMonogramBadge(size = 32.dp)
-                Text(
-                    text = "FocusLite",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
+                FocusLiteMonogramBadge(size = 42.dp)
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Text(
+                            text = "ZappFeed",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        StickerTagPill(
+                            text = "NO REELS",
+                            backgroundColor = AcidVolt,
+                            contentColor = InkBlack
+                        )
+                    }
+                    Text(
+                        text = com.example.domain.LocalAppStrings.current.homeSubtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
             Surface(
@@ -150,17 +190,16 @@ fun HomeScreen(
                     }
                 },
                 shape = CircleShape,
-                color = if (uiState.preferences.strictModeEnabled) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainer
-                },
-                modifier = Modifier.testTag("strict_scroll_pill")
+                color = if (uiState.preferences.strictModeEnabled) PopCoral else AcidVolt,
+                border = BorderStroke(1.6.dp, InkBlack),
+                modifier = Modifier
+                    .height(48.dp)
+                    .testTag("strict_scroll_pill")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(
                         imageVector = if (uiState.preferences.strictModeEnabled) {
@@ -169,34 +208,272 @@ fun HomeScreen(
                             Icons.Outlined.LockOpen
                         },
                         contentDescription = "Strict Scroll Lock",
-                        tint = if (uiState.preferences.strictModeEnabled) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
+                        tint = if (uiState.preferences.strictModeEnabled) PureWhite else InkBlack,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = if (uiState.preferences.strictModeEnabled) "Locked" else "Scroll",
+                        text = if (uiState.preferences.strictModeEnabled) "Locked" else "Shield",
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (uiState.preferences.strictModeEnabled) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        }
+                        color = if (uiState.preferences.strictModeEnabled) PureWhite else InkBlack,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
-        // "Open a link in FocusLite" bar matching SocialLite home hub
+        // Signature Hyper-Cobalt Neo-Pop Hero Vibe Check Card
+        NeoStickerCard(
+            containerColor = HyperCobalt,
+            borderColor = if (dark) AcidVolt.copy(alpha = 0.5f) else InkBlack,
+            shadowColor = if (dark) AcidVolt.copy(alpha = 0.35f) else InkBlack,
+            cornerRadius = 28.dp,
+            shadowOffset = 5.dp,
+            borderWidth = 2.dp,
+            onClick = onSeeDetails,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("home_see_details_button")
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(HyperCobalt, HyperCobaltDeep),
+                            start = Offset(0f, 0f),
+                            end = Offset(900f, 520f)
+                        )
+                    )
+            ) {
+                // Playful poster grid-dot & starburst accent
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    val cx = size.width * 0.92f
+                    val cy = size.height * 0.12f
+                    drawCircle(
+                        color = AcidVolt.copy(alpha = 0.16f),
+                        radius = size.minDimension * 0.72f,
+                        center = Offset(cx, cy)
+                    )
+                    drawCircle(
+                        color = PureWhite.copy(alpha = 0.14f),
+                        radius = size.minDimension * 0.48f,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = 1.6.dp.toPx())
+                    )
+                    val dotSpacing = 18.dp.toPx()
+                    var y = 14.dp.toPx()
+                    while (y < size.height * 0.65f) {
+                        var x = size.width * 0.55f
+                        while (x < size.width - 10.dp.toPx()) {
+                            drawCircle(
+                                color = PureWhite.copy(alpha = 0.08f),
+                                radius = 1.4.dp.toPx(),
+                                center = Offset(x, y)
+                            )
+                            x += dotSpacing
+                        }
+                        y += dotSpacing
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Surface(
+                                shape = CircleShape,
+                                color = InkBlack.copy(alpha = 0.35f),
+                                border = BorderStroke(1.dp, AcidVolt.copy(alpha = 0.6f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(AcidVolt)
+                                    )
+                                    Text(
+                                        text = "TODAY · SHIELD ACTIVE",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = AcidVolt
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = SleepEvaluator.formatDurationShort(uiState.todayTotalSeconds),
+                                style = MaterialTheme.typography.displayLarge,
+                                color = PureWhite,
+                                modifier = Modifier.testTag("home_today_duration")
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "mindful time today · tap for insights",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = PureWhite.copy(alpha = 0.82f)
+                            )
+                        }
+
+                        // Acid Volt Radial Locked-In Gauge
+                        Box(
+                            modifier = Modifier.size(86.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val stroke = 9.dp.toPx()
+                                val inset = stroke / 2f
+                                val arcSize = Size(size.width - stroke, size.height - stroke)
+                                drawArc(
+                                    color = PureWhite.copy(alpha = 0.18f),
+                                    startAngle = 0f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    topLeft = Offset(inset, inset),
+                                    size = arcSize,
+                                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                                )
+                                drawArc(
+                                    color = AcidVolt,
+                                    startAngle = -90f,
+                                    sweepAngle = 360f * ringSweep,
+                                    useCenter = false,
+                                    topLeft = Offset(inset, inset),
+                                    size = arcSize,
+                                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(
+                                    text = "${uiState.lockedInScorePercent}%",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = PureWhite
+                                )
+                                Text(
+                                    text = "LOCKED",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = AcidVolt
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // Playful Sticker Telemetry Row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        HeroStickerStat(
+                            label = "BLOCKED",
+                            value = "$totalFilteredToday",
+                            pillColor = AcidVolt,
+                            textColor = InkBlack,
+                            modifier = Modifier.weight(1f)
+                        )
+                        HeroStickerStat(
+                            label = "LIMIT",
+                            value = "${uiState.preferences.dailyGoalMinutes}m",
+                            pillColor = PureWhite.copy(alpha = 0.16f),
+                            textColor = PureWhite,
+                            modifier = Modifier.weight(1f)
+                        )
+                        HeroStickerStat(
+                            label = "APPS",
+                            value = "${connected.size}/${SocialPlatform.entries.size}",
+                            pillColor = PopCoral,
+                            textColor = PureWhite,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        // Stories-Style Quick Jump Tray (unmistakably social-media native!)
+        if (connected.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                connected.forEach { platform ->
+                    val isLocked = uiState.sleepStatusFor(platform).isLocked
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable {
+                                onPlatformFocused(platform)
+                                onOpenPlatform(platform)
+                            }
+                            .padding(vertical = 4.dp, horizontal = 4.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier.size(52.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            PlatformBadgeIcon(
+                                platform = platform,
+                                size = 48.dp,
+                                dimmed = isLocked
+                            )
+                            if (isLocked) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .size(18.dp)
+                                        .clip(CircleShape)
+                                        .background(PopCoral)
+                                        .border(1.2.dp, InkBlack, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Bedtime,
+                                        contentDescription = "Sleeping",
+                                        tint = PureWhite,
+                                        modifier = Modifier.size(10.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = platform.displayName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+
+        // Quick Clean-Link Drop Bar
         AnimatedVisibility(visible = !uiState.preferences.linkBannerDismissed) {
-            Surface(
+            NeoStickerCard(
+                containerColor = MaterialTheme.colorScheme.surface,
+                cornerRadius = 20.dp,
+                shadowOffset = 3.dp,
                 onClick = { showLinkDialog = true },
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("open_link_banner")
@@ -204,222 +481,174 @@ fun HomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                        .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Link,
-                        contentDescription = "Open link",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(ButterYellow)
+                            .border(1.2.dp, InkBlack, RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Link,
+                            contentDescription = "Open link",
+                            tint = InkBlack,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Open a link in FocusLite",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        text = "Drop a link · open zero-scroll",
+                        style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    IconButton(
-                        onClick = onDismissLinkBanner,
-                        modifier = Modifier.size(36.dp)
-                    ) {
+                    IconButton(onClick = onDismissLinkBanner) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
                             contentDescription = "Dismiss link bar",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(22.dp))
 
-        // Daily metric readout for centered platform
-        Text(
-            text = "${activePlatform.displayName} today",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = SleepEvaluator.formatDurationShort(todaySecsForActive),
-            style = MaterialTheme.typography.displayLarge,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.testTag("home_today_duration")
-        )
+        // Section Header
         Row(
-            modifier = Modifier
-                .clip(CircleShape)
-                .clickable(onClick = onSeeDetails)
-                .padding(horizontal = 12.dp, vertical = 6.dp)
-                .testTag("home_see_details_button"),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "see details",
-                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                text = "Your Feed Deck",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground
             )
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = "See Screen Time details",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(16.dp)
+            StickerTagPill(
+                text = "PROTECTED",
+                backgroundColor = MintSoda,
+                contentColor = InkBlack
             )
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
-        // Swipeable Horizontal Platform Carousel
-        HorizontalPager(
-            state = pagerState,
-            contentPadding = PaddingValues(horizontal = 104.dp),
-            pageSpacing = 22.dp,
+        // 2x2 Neo-Pop Bento Platform Launcher Grid
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(148.dp)
-                .testTag("home_platform_carousel")
-        ) { page ->
-            val platform = connected[page]
-            val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
-                .absoluteValue.coerceIn(0f, 1f)
-            val scale = lerp(1f, 0.72f, pageOffset)
-            val alpha = lerp(1f, 0.45f, pageOffset)
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                        this.alpha = alpha
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                PlatformBadgeIcon(
-                    platform = platform,
-                    size = 126.dp,
-                    elevated = pageOffset < 0.35f,
-                    modifier = Modifier
-                        .clickable { onOpenPlatform(platform) }
-                        .testTag("launch_${platform.id}_button")
-                )
+                .testTag("home_platform_carousel"),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            connected.chunked(2).forEach { rowItems ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    rowItems.forEach { platform ->
+                        BentoPlatformCard(
+                            platform = platform,
+                            rule = uiState.ruleFor(platform),
+                            todaySeconds = uiState.todaySecondsFor(platform),
+                            isSleepLocked = uiState.sleepStatusFor(platform).isLocked,
+                            wakeLabel = uiState.sleepStatusFor(platform).wakeTimeFormatted,
+                            onLaunch = {
+                                onPlatformFocused(platform)
+                                onOpenPlatform(platform)
+                            },
+                            onOpenRules = {
+                                onPlatformFocused(platform)
+                                showRulesSheetFor = platform
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (rowItems.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
-        // Launch CTA pill (with Sleep Lock badge if active)
-        Surface(
-            onClick = { onOpenPlatform(activePlatform) },
-            shape = CircleShape,
-            color = if (sleepLock.isLocked) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.surfaceContainer
-            },
-            modifier = Modifier.testTag("home_open_active_pill")
+        // Acid Volt Shield Summary Sticker Banner
+        NeoStickerCard(
+            containerColor = AcidVolt,
+            borderColor = InkBlack,
+            shadowColor = if (dark) Color(0xFF000000) else InkBlack,
+            cornerRadius = 22.dp,
+            shadowOffset = 4.dp,
+            onClick = { showRulesSheetFor = activePlatform },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("home_app_settings_card")
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = if (sleepLock.isLocked) Icons.Rounded.Bedtime else Icons.Outlined.OpenInBrowser,
-                    contentDescription = null,
-                    tint = if (sleepLock.isLocked) MaterialTheme.colorScheme.onPrimary
-                    else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = if (sleepLock.isLocked) {
-                        "Sleep Lock until ${sleepLock.wakeTimeFormatted}"
-                    } else {
-                        "Open ${activePlatform.displayName} without ${activePlatform.shortFormName}"
-                    },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (sleepLock.isLocked) MaterialTheme.colorScheme.onPrimary
-                    else MaterialTheme.colorScheme.onSurface
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Animated dot pagination indicators
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            connected.forEachIndexed { index, _ ->
-                val isSelected = index == pagerState.currentPage
-                val width by animateDpAsState(
-                    targetValue = if (isSelected) 20.dp else 6.dp,
-                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    label = "dotWidth"
-                )
                 Box(
                     modifier = Modifier
-                        .height(6.dp)
-                        .width(width)
-                        .clip(CircleShape)
-                        .background(
-                            if (isSelected) MaterialTheme.colorScheme.onBackground
-                            else MaterialTheme.colorScheme.outline
-                        )
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(InkBlack),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.VerifiedUser,
+                        contentDescription = null,
+                        tint = AcidVolt,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${activePlatform.shortFormName} & Ad Shield ON",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = InkBlack,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${activeRule.activeRuleCount()} rules on ${activePlatform.displayName} · customize",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkBlack.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                    contentDescription = "Customize rules",
+                    tint = InkBlack,
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // Card 1: Per-App Settings Card (matching Screenshot 3)
-        StylizedHomeActionCard(
-            title = "${activePlatform.displayName} Settings",
-            subtitle = buildString {
-                append("${activeRule.activeRuleCount()} protections active")
-                if (activeRule.blockShortForm) append(" · ${activePlatform.shortFormName} blocked")
-            },
-            accentActive = activeRule.blockShortForm,
-            motifType = CardMotif.TOGGLE,
-            testTag = "home_app_settings_card",
-            onClick = { showRulesSheet = true }
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Card 2: Ad & Suggested Post Blocker Card (matching Screenshot 3)
-        val totalHiddenToday = uiState.todayAdsBlocked + uiState.todaySuggestedBlocked + uiState.todayShortFormBlocked
-        val adBlockerActive = activeRule.blockAds && activeRule.blockSuggested
-        StylizedHomeActionCard(
-            title = "Ad & Suggested Blocker",
-            subtitle = if (totalHiddenToday > 0) {
-                "$totalHiddenToday distractions filtered today"
-            } else {
-                "Hide ads, sponsored & suggested posts"
-            },
-            accentActive = adBlockerActive,
-            motifType = CardMotif.CROSS,
-            testTag = "home_ad_blocker_card",
-            onClick = { showRulesSheet = true }
-        )
-
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(104.dp))
     }
 
-    if (showRulesSheet) {
+    showRulesSheetFor?.let { platform ->
         PlatformRulesBottomSheet(
-            platform = activePlatform,
-            rule = activeRule,
+            platform = platform,
+            rule = uiState.ruleFor(platform),
             strictModeEnabled = uiState.preferences.strictModeEnabled,
             onRuleUpdated = onUpdateRule,
-            onDismiss = { showRulesSheet = false }
+            onDismiss = { showRulesSheetFor = null }
         )
     }
 
@@ -441,13 +670,13 @@ fun HomeScreen(
                 Icon(
                     imageVector = Icons.Outlined.Lock,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = PopCoral
                 )
             },
-            title = { Text("Enable Strict Scroll Lock?", style = MaterialTheme.typography.titleLarge) },
+            title = { Text("Turn on Strict Scroll Lock?", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Text(
-                    "Turning off Reels, Shorts, Spotlight, or Ad blocking will require a deliberate 5-second press-and-hold confirmation so impulsive urges don't win.",
+                    "Turning off Reels, Shorts, Spotlight, or Ad blocking will require a 5-second press-and-hold so late-night doomscroll urges don't win.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -458,9 +687,13 @@ fun HomeScreen(
                         onToggleStrictMode(true)
                         showStrictDialog = false
                     },
-                    shape = CircleShape
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AcidVolt,
+                        contentColor = InkBlack
+                    )
                 ) {
-                    Text("Turn On Lock")
+                    Text("Lock it in")
                 }
             },
             dismissButton = {
@@ -483,117 +716,143 @@ fun HomeScreen(
     }
 }
 
-private enum class CardMotif { TOGGLE, CROSS }
+@Composable
+private fun HeroStickerStat(
+    label: String,
+    value: String,
+    pillColor: Color,
+    textColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = pillColor,
+        border = BorderStroke(1.2.dp, InkBlack.copy(alpha = 0.25f)),
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.Start
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = textColor.copy(alpha = 0.78f),
+                maxLines = 1
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium,
+                color = textColor,
+                maxLines = 1
+            )
+        }
+    }
+}
 
 @Composable
-private fun StylizedHomeActionCard(
-    title: String,
-    subtitle: String,
-    accentActive: Boolean,
-    motifType: CardMotif,
-    testTag: String,
-    onClick: () -> Unit
+private fun BentoPlatformCard(
+    platform: SocialPlatform,
+    rule: PlatformRuleEntity,
+    todaySeconds: Long,
+    isSleepLocked: Boolean,
+    wakeLabel: String,
+    onLaunch: () -> Unit,
+    onOpenRules: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val motifColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
-    val motifHighlight = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.11f)
+    val palette = platformPopPalette(platform)
 
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(94.dp)
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
-                shape = RoundedCornerShape(24.dp)
-            )
-            .testTag(testTag)
+    NeoStickerCard(
+        containerColor = palette.tintBackground,
+        cornerRadius = 24.dp,
+        shadowOffset = 4.dp,
+        onClick = onLaunch,
+        modifier = modifier.testTag("launch_${platform.id}_button")
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            // Subtle oversized monochrome architectural background motif (inspired by Screenshot 3)
-            Canvas(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .size(width = 128.dp, height = 94.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                when (motifType) {
-                    CardMotif.TOGGLE -> {
-                        val pillW = size.width * 0.88f
-                        val pillH = size.height * 0.66f
-                        val top = (size.height - pillH) / 2f
-                        drawRoundRect(
-                            color = motifColor,
-                            topLeft = Offset(size.width * 0.14f, top),
-                            size = Size(pillW, pillH),
-                            cornerRadius = CornerRadius(pillH / 2f, pillH / 2f)
-                        )
-                        drawCircle(
-                            color = motifHighlight,
-                            radius = pillH * 0.36f,
-                            center = Offset(size.width * 0.72f, size.height / 2f)
-                        )
-                    }
-
-                    CardMotif.CROSS -> {
-                        val cx = size.width * 0.66f
-                        val cy = size.height * 0.54f
-                        val r = size.height * 0.34f
-                        drawLine(
-                            color = motifHighlight,
-                            start = Offset(cx - r, cy - r),
-                            end = Offset(cx + r, cy + r),
-                            strokeWidth = 18.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
-                        drawLine(
-                            color = motifHighlight,
-                            start = Offset(cx + r, cy - r),
-                            end = Offset(cx - r, cy + r),
-                            strokeWidth = 18.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
-                    }
+                PlatformBadgeIcon(
+                    platform = platform,
+                    size = 46.dp,
+                    elevated = true
+                )
+                IconButton(
+                    onClick = onOpenRules,
+                    modifier = Modifier.testTag("rules_quick_${platform.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Tune,
+                        contentDescription = "Customize ${platform.displayName}",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
 
-            Column(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(horizontal = 20.dp, vertical = 16.dp)
-                    .fillMaxWidth(0.76f),
-                verticalArrangement = Arrangement.Center
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Text(
+                text = platform.displayName,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "${SleepEvaluator.formatDurationShort(todaySeconds)} today",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Surface(
+                shape = CircleShape,
+                color = when {
+                    isSleepLocked -> PopCoral
+                    rule.blockShortForm -> palette.accentColor
+                    else -> MaterialTheme.colorScheme.surface
+                },
+                border = BorderStroke(1.2.dp, InkBlack)
             ) {
                 Row(
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (accentActive) FocusEmerald
-                                else MaterialTheme.colorScheme.outline
-                            )
+                    Icon(
+                        imageVector = if (isSleepLocked) Icons.Rounded.Bedtime else Icons.Rounded.Shield,
+                        contentDescription = null,
+                        tint = when {
+                            isSleepLocked -> PureWhite
+                            rule.blockShortForm -> palette.onAccentColor
+                            else -> MaterialTheme.colorScheme.onSurface
+                        },
+                        modifier = Modifier.size(12.dp)
                     )
                     Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        text = if (isSleepLocked) "UNTIL $wakeLabel"
+                        else if (rule.blockShortForm) palette.vibeTag
+                        else "OPEN",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = when {
+                            isSleepLocked -> PureWhite
+                            rule.blockShortForm -> palette.onAccentColor
+                            else -> MaterialTheme.colorScheme.onSurface
+                        },
+                        maxLines = 1
                     )
                 }
-                Spacer(modifier = Modifier.height(5.dp))
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
     }
@@ -609,11 +868,11 @@ fun OpenLinkDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Open a link in FocusLite", style = MaterialTheme.typography.titleLarge) },
+        title = { Text("Drop a link · Open clean", style = MaterialTheme.typography.titleLarge) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = "Paste any Instagram, YouTube, Snapchat, or X link to open it without Reels, Shorts, or suggested rabbit holes.",
+                    text = "Paste any Instagram, YouTube, Snapchat, or X link to view it without Reels, Shorts, or rabbit holes.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -635,19 +894,25 @@ fun OpenLinkDialog(
                         }
                     },
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainer
+                    color = ButterYellow,
+                    border = BorderStroke(1.2.dp, InkBlack)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ContentPaste,
                             contentDescription = "Paste from clipboard",
-                            modifier = Modifier.size(15.dp)
+                            tint = InkBlack,
+                            modifier = Modifier.size(16.dp)
                         )
-                        Text("Paste from clipboard", style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            "Paste clipboard",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = InkBlack
+                        )
                     }
                 }
             }
@@ -657,7 +922,10 @@ fun OpenLinkDialog(
                 onClick = { onOpenLink(inputUrl) },
                 enabled = inputUrl.isNotBlank(),
                 shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = AcidVolt,
+                    contentColor = InkBlack
+                ),
                 modifier = Modifier.testTag("open_link_submit_button")
             ) {
                 Text("Open Clean")

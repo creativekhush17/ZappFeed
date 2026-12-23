@@ -210,46 +210,21 @@ fun FocusLiteMonogramBadge(
     size: Dp,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(size * 0.26f)
+    val shape = RoundedCornerShape(size * 0.28f)
     Box(
         modifier = modifier
             .size(size)
-            .shadow(10.dp, shape, ambientColor = Color.Black.copy(alpha = 0.16f))
             .clip(shape)
-            .background(Obsidian)
-            .border(1.dp, Color.White.copy(alpha = 0.08f), shape),
+            .border(1.dp, com.example.ui.theme.InkBlack.copy(alpha = 0.14f), shape),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = this.size.width
-            val h = this.size.height
-            val shield = Path().apply {
-                moveTo(w * 0.50f, h * 0.18f)
-                lineTo(w * 0.78f, h * 0.29f)
-                lineTo(w * 0.78f, h * 0.52f)
-                cubicTo(w * 0.78f, h * 0.68f, w * 0.64f, h * 0.78f, w * 0.50f, h * 0.83f)
-                cubicTo(w * 0.36f, h * 0.78f, w * 0.22f, h * 0.68f, w * 0.22f, h * 0.52f)
-                lineTo(w * 0.22f, h * 0.29f)
-                close()
-            }
-            drawPath(
-                shield,
-                color = PureWhite,
-                style = Stroke(width = w * 0.075f, join = StrokeJoin.Round)
-            )
-            // Center 4-point focus spark
-            val spark = Path().apply {
-                moveTo(w * 0.50f, h * 0.34f)
-                lineTo(w * 0.55f, h * 0.45f)
-                lineTo(w * 0.66f, h * 0.50f)
-                lineTo(w * 0.55f, h * 0.55f)
-                lineTo(w * 0.50f, h * 0.66f)
-                lineTo(w * 0.45f, h * 0.55f)
-                lineTo(w * 0.34f, h * 0.50f)
-                lineTo(w * 0.45f, h * 0.45f)
-                close()
-            }
-            drawPath(spark, color = PureWhite)
-        }
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(
+                id = com.example.R.drawable.zappfeed_brand_mark_1798010421573
+            ),
+            contentDescription = "ZappFeed logo",
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
     }
 }

@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -48,6 +49,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
@@ -58,9 +61,23 @@ import com.example.domain.SleepEvaluator
 import com.example.model.SocialPlatform
 import com.example.ui.DayUsageSummary
 import com.example.ui.FocusUiState
+import com.example.ui.components.NeoStickerCard
 import com.example.ui.components.PlatformBadgeIcon
-import com.example.ui.theme.FocusEmerald
+import com.example.ui.components.StickerTagPill
+import com.example.ui.components.isDarkSurfaceTheme
+import com.example.ui.components.platformPopPalette
+import com.example.ui.theme.AcidVolt
+import com.example.ui.theme.HyperCobalt
+import com.example.ui.theme.HyperCobaltDeep
+import com.example.ui.theme.InkBlack
+import com.example.ui.theme.MintSoda
+import com.example.ui.theme.PopCoral
+import com.example.ui.theme.PureWhite
 
+/**
+ * Offline Club — Wrapped-Style Flex & Screen Time Insights.
+ * Bold asymmetric bento cards, neo-pop chunky weekly bars, and pop-colored leaderboard meters.
+ */
 @Composable
 fun ScreenTimeScreen(
     uiState: FocusUiState,
@@ -82,14 +99,17 @@ fun ScreenTimeScreen(
         label = "focusRingSweep"
     )
 
+    val dark = isDarkSurfaceTheme()
     val summaries = uiState.sevenDaySummaries
     val selectedDay: DayUsageSummary? = summaries.getOrNull(uiState.selectedStatsDayIndex)
     val selectedDaySeconds = selectedDay?.totalSeconds ?: uiState.todayTotalSeconds
     val selectedDayLabel = if (uiState.selectedStatsDayIndex == 6) {
-        "Today in FocusLite"
+        "Today's Breakdown"
     } else {
-        "${selectedDay?.slot?.fullDayLabel ?: "Selected day"} in FocusLite"
+        "${selectedDay?.slot?.fullDayLabel ?: "Selected day"} Breakdown"
     }
+    val totalFilteredToday =
+        uiState.todayAdsBlocked + uiState.todaySuggestedBlocked + uiState.todayShortFormBlocked
 
     Column(
         modifier = modifier
@@ -98,76 +118,35 @@ fun ScreenTimeScreen(
             .padding(horizontal = 20.dp)
             .widthIn(max = 600.dp)
     ) {
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        Text(
-            text = "Screen Time",
-            style = MaterialTheme.typography.headlineLarge,
-            color = MaterialTheme.colorScheme.onBackground
-        )
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        // Hero Row: Circular Progress Ring + "Locked in today" + Info Icon (matching Screenshot 8)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            val ringTrackColor = MaterialTheme.colorScheme.surfaceContainerHigh
-            val ringActiveColor = MaterialTheme.colorScheme.onBackground
-
-            Box(
-                modifier = Modifier
-                    .size(88.dp)
-                    .testTag("locked_in_ring"),
-                contentAlignment = Alignment.Center
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val stroke = 9.dp.toPx()
-                    val inset = stroke / 2f
-                    val arcSize = Size(size.width - stroke, size.height - stroke)
-                    drawArc(
-                        color = ringTrackColor,
-                        startAngle = 0f,
-                        sweepAngle = 360f,
-                        useCenter = false,
-                        topLeft = Offset(inset, inset),
-                        size = arcSize,
-                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+            Column {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Insights",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onBackground
                     )
-                    drawArc(
-                        color = ringActiveColor,
-                        startAngle = -90f,
-                        sweepAngle = 360f * ringSweep,
-                        useCenter = false,
-                        topLeft = Offset(inset, inset),
-                        size = arcSize,
-                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+                    StickerTagPill(
+                        text = "7-DAY",
+                        backgroundColor = PopCoral,
+                        contentColor = PureWhite
                     )
                 }
                 Text(
-                    text = "${uiState.lockedInScorePercent}%",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-            }
-
-            Spacer(modifier = Modifier.width(18.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Locked in today",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = "${SleepEvaluator.formatDurationShort(uiState.todayTotalSeconds)} in FocusLite · goal ${uiState.preferences.dailyGoalMinutes}m",
+                    text = "Local usage & blocked distractions",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-
             IconButton(
                 onClick = { showScoreInfo = true },
                 modifier = Modifier.testTag("locked_in_info_button")
@@ -180,51 +159,188 @@ fun ScreenTimeScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(26.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
-        // Last 7 days header
+        // Asymmetric Wrapped-Style Bento Grid
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(
-                imageVector = Icons.Outlined.BarChart,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp)
-            )
-            Text(
-                text = "Last 7 days",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground
-            )
+            // Left: Hyper-Cobalt Locked-In Score Ring Card
+            NeoStickerCard(
+                containerColor = HyperCobalt,
+                borderColor = if (dark) AcidVolt.copy(alpha = 0.5f) else InkBlack,
+                shadowColor = if (dark) AcidVolt.copy(alpha = 0.35f) else InkBlack,
+                cornerRadius = 26.dp,
+                shadowOffset = 4.dp,
+                borderWidth = 1.8.dp,
+                modifier = Modifier
+                    .weight(1.08f)
+                    .height(194.dp)
+                    .testTag("locked_in_ring")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(HyperCobalt, HyperCobaltDeep),
+                                start = Offset(0f, 0f),
+                                end = Offset(400f, 460f)
+                            )
+                        )
+                        .padding(16.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.SpaceBetween,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "LOCKED-IN SCORE",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AcidVolt
+                        )
+                        Box(
+                            modifier = Modifier.size(100.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val stroke = 11.dp.toPx()
+                                val inset = stroke / 2f
+                                val arcSize = Size(size.width - stroke, size.height - stroke)
+                                drawArc(
+                                    color = PureWhite.copy(alpha = 0.16f),
+                                    startAngle = 0f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    topLeft = Offset(inset, inset),
+                                    size = arcSize,
+                                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                                )
+                                drawArc(
+                                    color = AcidVolt,
+                                    startAngle = -90f,
+                                    sweepAngle = 360f * ringSweep,
+                                    useCenter = false,
+                                    topLeft = Offset(inset, inset),
+                                    size = arcSize,
+                                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                                )
+                            }
+                            Text(
+                                text = "${uiState.lockedInScorePercent}%",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = PureWhite
+                            )
+                        }
+                        Text(
+                            text = "goal ${uiState.preferences.dailyGoalMinutes}m / day",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = PureWhite.copy(alpha = 0.8f)
+                        )
+                    }
+                }
+            }
+
+            // Right: Stacked Pop Cards
+            Column(
+                modifier = Modifier
+                    .weight(0.92f)
+                    .height(194.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                NeoStickerCard(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    cornerRadius = 22.dp,
+                    shadowOffset = 3.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.HourglassEmpty,
+                                contentDescription = null,
+                                tint = HyperCobalt,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "TODAY",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = SleepEvaluator.formatDurationShort(uiState.todayTotalSeconds),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                    }
+                }
+
+                NeoStickerCard(
+                    containerColor = AcidVolt,
+                    borderColor = InkBlack,
+                    cornerRadius = 22.dp,
+                    shadowOffset = 3.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Shield,
+                                contentDescription = null,
+                                tint = InkBlack,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "ZAPPED",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InkBlack.copy(alpha = 0.72f)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "$totalFilteredToday",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = InkBlack
+                        )
+                    }
+                }
+            }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
-        // 7-Day Monochrome Rounded Vertical Bar Chart (matching Screenshot 8)
-        SevenDayBarChart(
-            summaries = summaries,
-            selectedIndex = uiState.selectedStatsDayIndex,
-            onSelectDay = onSelectDay
-        )
-
-        Spacer(modifier = Modifier.height(22.dp))
-
-        // Today / Selected Day Breakdown Card
-        Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(
-                    1.dp,
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-                    RoundedCornerShape(26.dp)
-                )
+        // 7-Day Chunky Neo-Pop Bar Chart Card
+        NeoStickerCard(
+            containerColor = MaterialTheme.colorScheme.surface,
+            cornerRadius = 26.dp,
+            shadowOffset = 4.dp,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(20.dp)) {
+            Column(modifier = Modifier.padding(18.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -235,46 +351,63 @@ fun ScreenTimeScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.HourglassEmpty,
+                            imageVector = Icons.Outlined.BarChart,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
+                            tint = HyperCobalt,
+                            modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = selectedDayLabel,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
+                            text = "Weekly Vibe",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onBackground
                         )
                     }
-
-                    val blockedCount = selectedDay?.totalBlocked ?: 0
-                    if (blockedCount > 0) {
-                        Surface(
-                            shape = CircleShape,
-                            color = FocusEmerald.copy(alpha = 0.12f)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Shield,
-                                    contentDescription = null,
-                                    tint = FocusEmerald,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Text(
-                                    text = "$blockedCount filtered",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = FocusEmerald
-                                )
-                            }
-                        }
-                    }
+                    StickerTagPill(
+                        text = "TAP BAR",
+                        backgroundColor = MintSoda,
+                        contentColor = InkBlack
+                    )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(16.dp))
+
+                SevenDayBarChart(
+                    summaries = summaries,
+                    selectedIndex = uiState.selectedStatsDayIndex,
+                    onSelectDay = onSelectDay
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        // Selected Day Platform Leaderboard Card
+        NeoStickerCard(
+            containerColor = MaterialTheme.colorScheme.surface,
+            cornerRadius = 26.dp,
+            shadowOffset = 4.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = selectedDayLabel,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    val blockedCount = selectedDay?.totalBlocked ?: 0
+                    StickerTagPill(
+                        text = "$blockedCount ZAPPED",
+                        backgroundColor = AcidVolt,
+                        contentColor = InkBlack
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
@@ -283,16 +416,16 @@ fun ScreenTimeScreen(
                         color = MaterialTheme.colorScheme.onBackground,
                         modifier = Modifier.testTag("stats_selected_total")
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "total",
+                        text = "clean time",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 6.dp)
+                        modifier = Modifier.padding(bottom = 5.dp)
                     )
                 }
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 val perPlatform = selectedDay?.perPlatformSeconds
                     ?: SocialPlatform.entries.associateWith { 0L }
@@ -301,17 +434,17 @@ fun ScreenTimeScreen(
 
                 if (selectedDaySeconds == 0L) {
                     Text(
-                        text = "No time logged yet for this day. Launch any platform from Home to start tracking your distraction-free screen time automatically.",
+                        text = "Quiet day so far — launch any app from Feed to start tracking.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 8.dp)
+                        modifier = Modifier.padding(bottom = 12.dp)
                     )
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     sortedPlatforms.forEach { platform ->
                         val secs = perPlatform[platform] ?: 0L
-                        val fraction = if (secs == 0L) 0.04f
+                        val fraction = if (secs == 0L) 0.05f
                         else (secs.toFloat() / maxPlatformSeconds.toFloat()).coerceIn(0.08f, 1f)
 
                         PlatformUsageRow(
@@ -326,16 +459,16 @@ fun ScreenTimeScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(104.dp))
     }
 
     if (showScoreInfo) {
         AlertDialog(
             onDismissRequest = { showScoreInfo = false },
-            title = { Text("Locked In Score", style = MaterialTheme.typography.titleLarge) },
+            title = { Text("Locked-In Score", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Text(
-                    "Your Locked In score reflects how much of your daily ${uiState.preferences.dailyGoalMinutes}-minute social budget you've preserved today. Staying mindful and blocking Reels, Shorts, and Spotlight keeps your score high.",
+                    "Shows how much of your daily ${uiState.preferences.dailyGoalMinutes}-minute social budget you saved today. Blocking Reels, Shorts, and Spotlight keeps it maxed out.",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
@@ -354,6 +487,8 @@ private fun SevenDayBarChart(
 ) {
     if (summaries.isEmpty()) return
     val maxSeconds = summaries.maxOf { it.totalSeconds }.coerceAtLeast(300L)
+    val dark = isDarkSurfaceTheme()
+    val borderColor = if (dark) Color(0xFF000000) else InkBlack
 
     Row(
         modifier = Modifier
@@ -365,10 +500,10 @@ private fun SevenDayBarChart(
         summaries.forEachIndexed { index, summary ->
             val isSelected = index == selectedIndex
             val rawRatio = (summary.totalSeconds.toFloat() / maxSeconds.toFloat()).coerceIn(0f, 1f)
-            val barFraction = if (summary.totalSeconds == 0L) 0.08f else (0.14f + rawRatio * 0.86f)
+            val barFraction = if (summary.totalSeconds == 0L) 0.10f else (0.18f + rawRatio * 0.82f)
             val animatedFraction by animateFloatAsState(
                 targetValue = barFraction,
-                animationSpec = tween(durationMillis = 500),
+                animationSpec = tween(durationMillis = 520),
                 label = "bar_$index"
             )
 
@@ -376,8 +511,9 @@ private fun SevenDayBarChart(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .clickable { onSelectDay(index) }
+                    .padding(vertical = 4.dp)
                     .testTag("stats_day_bar_$index"),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Bottom
@@ -403,27 +539,48 @@ private fun SevenDayBarChart(
                 ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(0.84f)
+                            .fillMaxWidth(0.74f)
                             .fillMaxHeight(animatedFraction)
-                            .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .background(
                                 when {
+                                    isSelected -> AcidVolt
                                     summary.totalSeconds == 0L -> MaterialTheme.colorScheme.surfaceContainerHigh
-                                    isSelected -> MaterialTheme.colorScheme.onBackground
-                                    else -> MaterialTheme.colorScheme.onBackground.copy(alpha = 0.72f)
+                                    else -> HyperCobalt.copy(alpha = 0.72f)
                                 }
+                            )
+                            .border(
+                                width = if (isSelected) 1.6.dp else 1.dp,
+                                color = if (isSelected) InkBlack else borderColor.copy(alpha = 0.45f),
+                                shape = RoundedCornerShape(10.dp)
                             )
                     )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = summary.slot.shortDayLetter,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                    ),
-                    color = if (isSelected) MaterialTheme.colorScheme.onBackground
-                    else MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isSelected) InkBlack
+                            else MaterialTheme.colorScheme.surfaceContainer
+                        )
+                        .border(
+                            width = if (isSelected) 1.2.dp else 0.dp,
+                            color = if (isSelected) AcidVolt else Color.Transparent,
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = summary.slot.shortDayLetter,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = if (isSelected) AcidVolt
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
@@ -437,15 +594,16 @@ private fun PlatformUsageRow(
     progressFraction: Float,
     onClick: () -> Unit
 ) {
+    val palette = platformPopPalette(platform)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        PlatformBadgeIcon(platform = platform, size = 36.dp)
+        PlatformBadgeIcon(platform = platform, size = 38.dp)
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(
@@ -464,13 +622,14 @@ private fun PlatformUsageRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(7.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(7.dp)
+                    .height(10.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .border(1.2.dp, InkBlack, CircleShape)
             ) {
                 Box(
                     modifier = Modifier
@@ -478,8 +637,8 @@ private fun PlatformUsageRow(
                         .fillMaxHeight()
                         .clip(CircleShape)
                         .background(
-                            if (secondsSpent > 0L) MaterialTheme.colorScheme.onBackground
-                            else MaterialTheme.colorScheme.outline
+                            if (secondsSpent > 0L) palette.accentColor
+                            else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
                         )
                 )
             }

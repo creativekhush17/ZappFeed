@@ -160,7 +160,7 @@ class InstagramReelGuard {
             activePermit = null
             return UrlDecision.BlockAndGoHome(
                 homeUrl = returnTarget,
-                toastMessage = "Reels blocked by FocusLite",
+                toastMessage = "Reels blocked by ZappFeed",
                 blockType = "shortform"
             )
         }
@@ -179,7 +179,7 @@ class InstagramReelGuard {
                 activePermit = null
                 return UrlDecision.BlockAndGoHome(
                     homeUrl = returnTarget,
-                    toastMessage = "Reels blocked by FocusLite",
+                    toastMessage = "Reels blocked by ZappFeed",
                     blockType = "shortform"
                 )
             }
@@ -230,7 +230,7 @@ class InstagramReelGuard {
             }
             return UrlDecision.BlockAndGoHome(
                 homeUrl = returnTarget,
-                toastMessage = "Reels blocked by FocusLite",
+                toastMessage = "Reels blocked by ZappFeed",
                 blockType = "shortform"
             )
         }
@@ -239,7 +239,7 @@ class InstagramReelGuard {
         if (rule.blockExploreOrSearch && InstagramFilterEngine.isExploreTagOrLocationUrl(rawUrl)) {
             return UrlDecision.BlockAndGoHome(
                 homeUrl = InstagramFilterEngine.defaultHomeUrl(rule),
-                toastMessage = "Explore blocked by FocusLite",
+                toastMessage = "Explore blocked by ZappFeed",
                 blockType = "shortform"
             )
         }
@@ -329,14 +329,14 @@ object InstagramFilterEngine {
         if (rule.blockShortForm && (isGeneralReelsUrl(rawUrl) || extractReelShortcode(rawUrl) != null)) {
             return UrlDecision.BlockAndGoHome(
                 homeUrl = defaultHomeUrl(rule),
-                toastMessage = "Reels blocked by FocusLite",
+                toastMessage = "Reels blocked by ZappFeed",
                 blockType = "shortform"
             )
         }
         if (rule.blockExploreOrSearch && isExploreTagOrLocationUrl(rawUrl)) {
             return UrlDecision.BlockAndGoHome(
                 homeUrl = defaultHomeUrl(rule),
-                toastMessage = "Explore blocked by FocusLite",
+                toastMessage = "Explore blocked by ZappFeed",
                 blockType = "shortform"
             )
         }
