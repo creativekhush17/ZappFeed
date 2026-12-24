@@ -34,8 +34,15 @@ object InstagramScriptBuilder {
                   try {
                     window.__flIgScope = { origin: 'none', shortcode: null, returnUrl: null };
                     window.__flIgOverlayShown = false;
+                    window.__flIgFirstVideoKey = null;
                     if (document.documentElement) {
                       document.documentElement.classList.remove('fl-ctx-single-reel');
+                    }
+                    if (typeof window.__flIgUnlockScrollContainers === 'function') {
+                      window.__flIgUnlockScrollContainers();
+                    }
+                    if (window.FocusLiteBridge && typeof window.FocusLiteBridge.setSingleReelActive === 'function') {
+                      window.FocusLiteBridge.setSingleReelActive(false, '');
                     }
                   } catch (e) {}
                 })();
@@ -58,8 +65,14 @@ object InstagramScriptBuilder {
                 };
                 window.__flIgBlockedReturnUrl = '$escapedReturn';
                 window.__flIgOverlayShown = false;
+                window.__flIgFirstVideoKey = null;
                 if (document.documentElement) {
                   document.documentElement.classList.add('fl-ctx-single-reel');
+                }
+                if (typeof window.__flIgSyncReelLock === 'function') {
+                  window.__flIgSyncReelLock();
+                } else if (window.FocusLiteBridge && typeof window.FocusLiteBridge.setSingleReelActive === 'function') {
+                  window.FocusLiteBridge.setSingleReelActive(true, '$escapedReturn');
                 }
               } catch (e) {}
             })();
@@ -162,10 +175,25 @@ object InstagramScriptBuilder {
 
                 function triggerReelsBlockedOverlay(reason) {
                   var ret = (window.__flIgScope && window.__flIgScope.returnUrl) || window.__flIgBlockedReturnUrl || '';
+                  if (!ret) {
+                    var p = (window.location.pathname || '').toLowerCase();
+                    if (p === '/direct' || p.indexOf('/direct/') === 0) {
+                      ret = window.location.href;
+                    }
+                  }
                   pauseAllVideos();
                   if (window.__flIgOverlayShown) return;
                   window.__flIgOverlayShown = true;
                   window.__flIgScope = { origin: 'none', shortcode: null, returnUrl: null };
+                  window.__flIgFirstVideoKey = null;
+                  if (typeof window.__flIgUnlockScrollContainers === 'function') {
+                    window.__flIgUnlockScrollContainers();
+                  }
+                  try {
+                    if (window.FocusLiteBridge && typeof window.FocusLiteBridge.setSingleReelActive === 'function') {
+                      window.FocusLiteBridge.setSingleReelActive(false, ret);
+                    }
+                  } catch (e) {}
                   try {
                     if (window.FocusLiteBridge && typeof window.FocusLiteBridge.onReelsBlockedOverlay === 'function') {
                       window.FocusLiteBridge.onReelsBlockedOverlay(reason || 'scroll', ret);
@@ -174,6 +202,25 @@ object InstagramScriptBuilder {
                   } catch (e) {}
                   revokePermitAndReturn('Reels blocked by ZappFeed');
                 }
+
+                // Close an in-page Instagram video modal dialog cleanly when returning from overlay
+                window.__flIgDismissOverlayDialog = function() {
+                  try {
+                    window.__flIgOverlayShown = false;
+                    window.__flIgFirstVideoKey = null;
+                    var dlgs = document.querySelectorAll('div[role="dialog"]');
+                    for (var i = 0; i < dlgs.length; i++) {
+                      if (dlgs[i].querySelector('video')) {
+                        var closeBtn = dlgs[i].querySelector('button[aria-label="Close"], svg[aria-label="Close"], [role="button"][aria-label="Close"]');
+                        if (closeBtn) {
+                          (closeBtn.closest('button, [role="button"]') || closeBtn).click();
+                          return true;
+                        }
+                      }
+                    }
+                  } catch (e) {}
+                  return false;
+                };
 
                 function revokePermitAndReturn(toastMsg) {
                   var ret = (window.__flIgScope && window.__flIgScope.returnUrl) || window.__flIgBlockedReturnUrl;
@@ -217,6 +264,97 @@ object InstagramScriptBuilder {
                   return /^\/[a-z0-9._]+\/reels(?:\/|$)/i.test(p);
                 }
 
+                function hasVisibleDialogReel() {
+                  var path = (window.location.pathname || '/').toLowerCase();
+                  if (path !== '/direct' && path.indexOf('/direct/') !== 0 && path.indexOf('/stories/') !== 0) {
+                    return false;
+                  }
+                  var dlgs = document.querySelectorAll('div[role="dialog"]');
+                  for (var i = 0; i < dlgs.length; i++) {
+                    var dlg = dlgs[i];
+                    var vid = dlg.querySelector('video');
+                    if (vid) {
+                      var rect = dlg.getBoundingClientRect ? dlg.getBoundingClientRect() : null;
+                      if (!rect || (rect.height > 240 && rect.width > 180)) {
+                        return true;
+                      }
+                    }
+                  }
+                  return false;
+                }
+
+                function unlockScrollContainers() {
+                  document.querySelectorAll('.fl-reel-scroll-locked').forEach(function(el) {
+                    el.classList.remove('fl-reel-scroll-locked');
+                  });
+                }
+                window.__flIgUnlockScrollContainers = unlockScrollContainers;
+
+                function lockAncestorsOfVideo(videoEl) {
+                  if (!videoEl || !videoEl.parentElement) return;
+                  var cur = videoEl.parentElement;
+                  var depth = 0;
+                  while (cur && cur !== document.documentElement && depth < 14) {
+                    depth++;
+                    try {
+                      var cs = window.getComputedStyle ? window.getComputedStyle(cur) : null;
+                      if (cs && (
+                        cs.overflowY === 'auto' ||
+                        cs.overflowY === 'scroll' ||
+                        (cs.scrollSnapType && cs.scrollSnapType !== 'none')
+                      )) {
+                        cur.classList.add('fl-reel-scroll-locked');
+                      }
+                    } catch (e) {}
+                    if (cur.getAttribute && cur.getAttribute('role') === 'dialog') break;
+                    cur = cur.parentElement;
+                  }
+                }
+
+                var lastReportedReelActive = false;
+                function syncReelLockState() {
+                  var cfg = window.__flIgCfg;
+                  var path = (window.location.pathname || '/').toLowerCase();
+                  var sc = extractShortcode(path);
+                  var dialogReel = hasVisibleDialogReel();
+                  var active = !!(cfg && cfg.blockShortForm && (sc || dialogReel || document.documentElement.classList.contains('fl-ctx-single-reel')));
+
+                  if (active) {
+                    var ret = (window.__flIgScope && window.__flIgScope.returnUrl) || window.__flIgBlockedReturnUrl || '';
+                    if (dialogReel && !ret) {
+                      ret = window.location.href;
+                      window.__flIgBlockedReturnUrl = ret;
+                    }
+                    document.querySelectorAll('div[role="dialog"] video, main video').forEach(function(v) {
+                      if (sc || (v.closest && v.closest('div[role="dialog"]'))) {
+                        lockAncestorsOfVideo(v);
+                        lockSingleReelVideo(v);
+                      }
+                    });
+                    if (!lastReportedReelActive) {
+                      lastReportedReelActive = true;
+                      try {
+                        if (window.FocusLiteBridge && typeof window.FocusLiteBridge.setSingleReelActive === 'function') {
+                          window.FocusLiteBridge.setSingleReelActive(true, ret);
+                        }
+                      } catch (e) {}
+                    }
+                  } else {
+                    unlockScrollContainers();
+                    if (lastReportedReelActive) {
+                      lastReportedReelActive = false;
+                      window.__flIgFirstVideoKey = null;
+                      try {
+                        if (window.FocusLiteBridge && typeof window.FocusLiteBridge.setSingleReelActive === 'function') {
+                          window.FocusLiteBridge.setSingleReelActive(false, '');
+                        }
+                      } catch (e) {}
+                    }
+                  }
+                  return active;
+                }
+                window.__flIgSyncReelLock = syncReelLockState;
+
                 function syncContextClasses() {
                   var root = document.documentElement;
                   if (!root) return;
@@ -226,8 +364,9 @@ object InstagramScriptBuilder {
                   var isStories = path.indexOf('/stories/') === 0;
                   var isExplore = path === '/explore' || path.indexOf('/explore/') === 0;
                   var isHome = path === '/' || path === '';
-                  var isSingleReel = !!(sc && window.__flIgScope && window.__flIgScope.shortcode &&
-                    window.__flIgScope.shortcode.toLowerCase() === sc.toLowerCase());
+                  var dialogReel = hasVisibleDialogReel();
+                  var isSingleReel = !!(dialogReel || (sc && window.__flIgScope && window.__flIgScope.shortcode &&
+                    window.__flIgScope.shortcode.toLowerCase() === sc.toLowerCase()));
 
                   var classes = ['fl-ctx-home', 'fl-ctx-explore', 'fl-ctx-direct', 'fl-ctx-stories', 'fl-ctx-single-reel', 'fl-strict-dm'];
                   for (var i = 0; i < classes.length; i++) root.classList.remove(classes[i]);
@@ -239,11 +378,12 @@ object InstagramScriptBuilder {
                   if (isSingleReel) root.classList.add('fl-ctx-single-reel');
                   if (window.__flIgCfg && window.__flIgCfg.blockSecondary) root.classList.add('fl-strict-dm');
 
-                  // Once back on a non-Reel context, clear JS scope state and reset overlay latch
-                  if (!sc && !isGeneralReelsPath(path) && (isDirect || isStories || isHome || isExplore)) {
+                  // Once back on a non-Reel context (with no dialog Reel open), clear JS scope state and reset overlay latch
+                  if (!sc && !dialogReel && !isGeneralReelsPath(path) && (isDirect || isStories || isHome || isExplore)) {
                     window.__flIgScope = { origin: 'none', shortcode: null, returnUrl: null };
                     window.__flIgOverlayShown = false;
                   }
+                  syncReelLockState();
                 }
 
                 function hideNode(el, type) {
@@ -424,10 +564,11 @@ object InstagramScriptBuilder {
 
                 function isTargetApiUrl(urlStr) {
                   if (!urlStr) return false;
-                  // Preserve Stories tray (/feed/reels_tray) so normal Stories always load intact
+                  // Preserve Stories tray (/feed/reels_tray) AND Home timeline (/api/v1/feed/timeline)
+                  // so Instagram's React virtualizer and pagination never blank or jump back to top!
                   if (urlStr.indexOf('reels_tray') !== -1) return false;
-                  return urlStr.indexOf('/api/v1/feed/timeline') !== -1 ||
-                         urlStr.indexOf('/api/v1/discover/') !== -1 ||
+                  if (urlStr.indexOf('/api/v1/feed/timeline') !== -1) return false;
+                  return urlStr.indexOf('/api/v1/discover/') !== -1 ||
                          urlStr.indexOf('/api/v1/clips/') !== -1;
                 }
 
@@ -512,9 +653,9 @@ object InstagramScriptBuilder {
                   if (card.querySelector('a[href*="/ads/"], a[href*="ad_id="], [data-ad-preview]')) {
                     return true;
                   }
-                  // Inspect only compact header spans/links (avoids reading full body innerText)
-                  var spans = card.querySelectorAll('header span, header a, span, a');
-                  var limit = Math.min(spans.length, 24);
+                  // Inspect ONLY header label nodes to avoid false positives on captions/comments
+                  var spans = card.querySelectorAll('header span, header a');
+                  var limit = Math.min(spans.length, 16);
                   for (var i = 0; i < limit; i++) {
                     var node = spans[i];
                     if (node.children && node.children.length > 0) continue;
@@ -528,8 +669,8 @@ object InstagramScriptBuilder {
 
                 function isSuggestedCard(card) {
                   if (!card || !card.querySelectorAll) return false;
-                  var spans = card.querySelectorAll('span, div, h2, h3');
-                  var limit = Math.min(spans.length, 24);
+                  var spans = card.querySelectorAll('span, h2, h3');
+                  var limit = Math.min(spans.length, 18);
                   for (var i = 0; i < limit; i++) {
                     var node = spans[i];
                     if (node.children && node.children.length > 0) continue;
@@ -542,13 +683,13 @@ object InstagramScriptBuilder {
                   return false;
                 }
 
-                // True ONLY for embedded Reels carousels/shelves (2+ /reel/ links), NOT normal single followed-friend videos
+                // True ONLY for embedded multi-Reel carousels/shelves (3+ distinct /reel/ links or explicit heading)
                 function isReelsShelfCard(card) {
                   if (!card || !card.querySelectorAll) return false;
                   var reelLinks = card.querySelectorAll('a[href*="/reel/"], a[href*="/reels/"]');
-                  if (reelLinks.length >= 2) return true;
+                  if (reelLinks.length >= 3) return true;
                   var headings = card.querySelectorAll('span, h2, h3');
-                  var limit = Math.min(headings.length, 16);
+                  var limit = Math.min(headings.length, 12);
                   for (var i = 0; i < limit; i++) {
                     var h = headings[i];
                     if (h.children && h.children.length > 0) continue;
@@ -560,12 +701,38 @@ object InstagramScriptBuilder {
                   return false;
                 }
 
-                // Enforce no auto-advance on permitted single-Reel videos
+                function hideCardSafely(el, type) {
+                  if (!el || el.nodeType !== 1) return;
+                  if (el.getAttribute('data-fl-hidden') === type) return;
+                  // Never collapse cards already scrolled above the viewport (prevents jump-to-top snapping!)
+                  try {
+                    var rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+                    if (rect && rect.bottom < 40) return;
+                  } catch (e) {}
+                  hideNode(el, type);
+                }
+
+                // Enforce no auto-advance & block switching to a second video inside single-Reel exception
                 function lockSingleReelVideo(videoEl) {
                   if (!videoEl || videoEl.getAttribute('data-fl-single-locked') === '1') return;
                   videoEl.setAttribute('data-fl-single-locked', '1');
+                  lockAncestorsOfVideo(videoEl);
+
+                  function checkVideoIdentity() {
+                    if (!isInSingleReelLock()) return;
+                    var key = videoEl.currentSrc || videoEl.src || '';
+                    if (!key) return;
+                    if (!window.__flIgFirstVideoKey) {
+                      window.__flIgFirstVideoKey = key;
+                    } else if (window.__flIgFirstVideoKey !== key) {
+                      triggerReelsBlockedOverlay('next_video');
+                    }
+                  }
+
+                  videoEl.addEventListener('play', checkVideoIdentity, true);
+                  videoEl.addEventListener('loadeddata', checkVideoIdentity, true);
                   videoEl.addEventListener('ended', function(e) {
-                    if (document.documentElement.classList.contains('fl-ctx-single-reel')) {
+                    if (isInSingleReelLock()) {
                       e.stopImmediatePropagation();
                       try { videoEl.pause(); } catch (err) {}
                     }
@@ -583,10 +750,12 @@ object InstagramScriptBuilder {
                   var isDirect = path === '/direct' || path.indexOf('/direct/') === 0;
                   var isStories = path.indexOf('/stories/') === 0;
                   var isExplore = path === '/explore' || path.indexOf('/explore/') === 0;
-                  var isSingleReel = document.documentElement.classList.contains('fl-ctx-single-reel');
+                  var dialogReelOpen = hasVisibleDialogReel();
+                  var isSingleReel = dialogReelOpen || document.documentElement.classList.contains('fl-ctx-single-reel');
 
-                  // 1. Single-Reel playback lock: prevent auto-continuation on any mounted video
+                  // 1. Single-Reel playback & scroll-container lock (covers /reel/ AND DM modal dialogs!)
                   if (isSingleReel) {
+                    syncReelLockState();
                     if (rootEl.tagName === 'VIDEO') lockSingleReelVideo(rootEl);
                     rootEl.querySelectorAll('video').forEach(lockSingleReelVideo);
                     return;
@@ -597,8 +766,11 @@ object InstagramScriptBuilder {
                     return;
                   }
 
-                  // 3. Direct Messages: only mask DM Reels when user enabled strict "Block Reels in DMs"
+                  // 3. Direct Messages: watch for modal Reels opening, and only hide DM Reels in strict mode
                   if (isDirect) {
+                    if (rootEl.querySelector && rootEl.querySelector('div[role="dialog"] video')) {
+                      syncContextClasses();
+                    }
                     if (cfg.blockSecondary) {
                       var dmReels = rootEl.querySelectorAll('a[href*="/reel/"], a[href*="/reels/"]');
                       dmReels.forEach(function(link) {
@@ -636,23 +808,22 @@ object InstagramScriptBuilder {
                     return;
                   }
 
-                  // 6. Home / Feed cards: Ad blocking + Reels carousel blocking + Suggested blocking
-                  // Conservative on individual followed-friend video posts so the feed never goes blank.
+                  // 6. Home / Feed cards: conservative & scroll-safe so feed never blanks or jumps to top!
                   var articles = rootEl.matches('article') ? [rootEl] : Array.prototype.slice.call(rootEl.querySelectorAll('article'));
                   for (var a = 0; a < articles.length; a++) {
                     var card = articles[a];
                     if (card.getAttribute('data-fl-hidden')) continue;
 
                     if (cfg.blockAds && isSponsoredCard(card)) {
-                      hideNode(card, 'ad');
+                      hideCardSafely(card, 'ad');
                       continue;
                     }
                     if (cfg.blockShortForm && isReelsShelfCard(card)) {
-                      hideNode(card, 'shortform');
+                      hideCardSafely(card, 'shortform');
                       continue;
                     }
                     if (cfg.blockSuggested && isSuggestedCard(card)) {
-                      hideNode(card, 'suggested');
+                      hideCardSafely(card, 'suggested');
                       continue;
                     }
                   }
@@ -765,19 +936,23 @@ object InstagramScriptBuilder {
                   }
                 }, true);
 
-                // Hard-lock upward/downward swiping, wheel scrolling & scroll-snap inside single-Reel exception
-                // Any attempt to scroll to the next Reel pauses video & triggers the black ZappFeed block screen.
+                // Hard-lock upward/downward swiping, pointer drags, wheel scrolling & scroll-snap
+                // inside single-Reel viewing (/reel/, /reels/, or DM modal dialog <video>).
                 var touchStartY = 0;
                 var touchStartX = 0;
                 var touchBlockedForGesture = false;
+                var ptrStartY = 0;
+                var ptrStartX = 0;
+                var ptrActive = false;
                 var lastScrollAnchorTop = -1;
 
                 function isInSingleReelLock() {
-                  if (document.documentElement.classList.contains('fl-ctx-single-reel')) return true;
                   var cfg = window.__flIgCfg;
                   if (!cfg || !cfg.blockShortForm) return false;
+                  if (document.documentElement.classList.contains('fl-ctx-single-reel')) return true;
                   var p = (window.location.pathname || '').toLowerCase();
-                  return !!extractShortcode(p);
+                  if (extractShortcode(p)) return true;
+                  return hasVisibleDialogReel();
                 }
 
                 document.addEventListener('touchstart', function(e) {
@@ -792,10 +967,10 @@ object InstagramScriptBuilder {
                   if (!e.touches || e.touches.length === 0) return;
                   var dy = Math.abs(e.touches[0].clientY - touchStartY);
                   var dx = Math.abs(e.touches[0].clientX - touchStartX);
-                  if (dy > 10 && dy >= dx) {
+                  if (dy > 8 && dy >= dx) {
                     e.preventDefault();
                     e.stopPropagation();
-                    if (dy > 40 && !touchBlockedForGesture) {
+                    if (dy > 36 && !touchBlockedForGesture) {
                       touchBlockedForGesture = true;
                       triggerReelsBlockedOverlay('swipe');
                     }
@@ -808,9 +983,32 @@ object InstagramScriptBuilder {
                   if (!e.changedTouches || e.changedTouches.length === 0) return;
                   var dy = Math.abs(e.changedTouches[0].clientY - touchStartY);
                   var dx = Math.abs(e.changedTouches[0].clientX - touchStartX);
-                  if (dy > 40 && dy >= dx) {
+                  if (dy > 36 && dy >= dx) {
                     triggerReelsBlockedOverlay('swipe');
                   }
+                }, { capture: true, passive: true });
+
+                document.addEventListener('pointerdown', function(e) {
+                  if (!isInSingleReelLock()) { ptrActive = false; return; }
+                  ptrStartY = e.clientY;
+                  ptrStartX = e.clientX;
+                  ptrActive = true;
+                }, { capture: true, passive: true });
+
+                document.addEventListener('pointermove', function(e) {
+                  if (!ptrActive || !isInSingleReelLock()) return;
+                  var dy = Math.abs(e.clientY - ptrStartY);
+                  var dx = Math.abs(e.clientX - ptrStartX);
+                  if (dy > 42 && dy >= dx) {
+                    ptrActive = false;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    triggerReelsBlockedOverlay('pointer');
+                  }
+                }, { capture: true, passive: false });
+
+                document.addEventListener('pointerup', function() {
+                  ptrActive = false;
                 }, { capture: true, passive: true });
 
                 document.addEventListener('wheel', function(e) {
@@ -818,7 +1016,7 @@ object InstagramScriptBuilder {
                   if (Math.abs(e.deltaY) > 0) {
                     e.preventDefault();
                     e.stopPropagation();
-                    if (Math.abs(e.deltaY) > 24) {
+                    if (Math.abs(e.deltaY) > 18) {
                       triggerReelsBlockedOverlay('wheel');
                     }
                   }
@@ -835,7 +1033,7 @@ object InstagramScriptBuilder {
                     lastScrollAnchorTop = top;
                     return;
                   }
-                  if (Math.abs(top - lastScrollAnchorTop) > 80) {
+                  if (Math.abs(top - lastScrollAnchorTop) > 40) {
                     triggerReelsBlockedOverlay('scroll');
                   }
                 }, { capture: true, passive: true });
@@ -922,16 +1120,24 @@ object InstagramScriptBuilder {
                 a[href$="/reels/"],
                 [role="tab"]:has(a[href$="/reels/"]),
                 a:has(svg[aria-label="Reels"]),
-                html:not(.fl-ctx-direct):not(.fl-ctx-stories):not(.fl-ctx-single-reel) a[href^="/reel/"],
-                html:not(.fl-ctx-direct):not(.fl-ctx-stories):not(.fl-ctx-single-reel) a:has(svg[aria-label="Clip"]) {
+                html.fl-ctx-explore a[href^="/reel/"],
+                html.fl-ctx-explore a:has(svg[aria-label="Clip"]) {
                     display: none !important;
+                }
+                .fl-reel-scroll-locked {
+                    overflow: hidden !important;
+                    overflow-y: hidden !important;
+                    overscroll-behavior: none !important;
+                    scroll-snap-type: none !important;
+                    touch-action: none !important;
                 }
                 html.fl-ctx-single-reel,
                 html.fl-ctx-single-reel body,
                 html.fl-ctx-single-reel main {
                     overflow: hidden !important;
                     overscroll-behavior: none !important;
-                    touch-action: pan-x pinch-zoom !important;
+                    scroll-snap-type: none !important;
+                    touch-action: none !important;
                 }
             """.trimIndent()
         }
