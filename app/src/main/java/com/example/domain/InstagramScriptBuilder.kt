@@ -1,7 +1,6 @@
 package com.example.domain
 
 import com.example.data.local.PlatformRuleEntity
-import org.json.JSONObject
 
 /**
  * Generates ZappFeed's isolated, high-performance Instagram page engine:
@@ -56,8 +55,8 @@ object InstagramScriptBuilder {
             InstagramReelOrigin.STORY -> "story"
             InstagramReelOrigin.NONE -> "none"
         }
-        val quotedCode = JSONObject.quote(permit.shortcode)
-        val quotedReturn = JSONObject.quote(permit.returnUrl)
+        val quotedCode = jsQuote(permit.shortcode)
+        val quotedReturn = jsQuote(permit.returnUrl)
         return """
             (function() {
               try {
@@ -1619,4 +1618,36 @@ object InstagramScriptBuilder {
         .replace("\\", "\\\\")
         .replace("`", "\\`")
         .replace("$", "\\$")
+
+    /**
+     * Pure-Kotlin JS string literal serializer (safe for both Android runtime and pure JVM unit tests
+     * where android.jar's org.json.JSONObject.quote is unmocked).
+     */
+    internal fun jsQuote(value: String): String {
+        val sb = StringBuilder(value.length + 2)
+        sb.append('"')
+        for (ch in value) {
+            when (ch) {
+                '\\' -> sb.append("\\\\")
+                '"' -> sb.append("\\\"")
+                '\'' -> sb.append("\\'")
+                '\n' -> sb.append("\\n")
+                '\r' -> sb.append("\\r")
+                '\t' -> sb.append("\\t")
+                '\b' -> sb.append("\\b")
+                '\u000C' -> sb.append("\\f")
+                '\u2028' -> sb.append("\\u2028")
+                '\u2029' -> sb.append("\\u2029")
+                '<' -> sb.append("\\u003c")
+                '>' -> sb.append("\\u003e")
+                else -> if (ch.code < 0x20) {
+                    sb.append(String.format("\\u%04x", ch.code))
+                } else {
+                    sb.append(ch)
+                }
+            }
+        }
+        sb.append('"')
+        return sb.toString()
+    }
 }
