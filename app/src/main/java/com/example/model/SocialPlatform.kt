@@ -1,5 +1,7 @@
 package com.example.model
 
+import java.net.URI
+
 enum class SocialPlatform(
     val id: String,
     val displayName: String,
@@ -13,6 +15,7 @@ enum class SocialPlatform(
     val extraSettingHelp: String,
     val secondaryBlockLabel: String,
     val secondaryBlockHelp: String,
+    val allowedWebHosts: List<String>,
     val requiresDesktopUserAgent: Boolean = false
 ) {
     INSTAGRAM(
@@ -27,7 +30,12 @@ enum class SocialPlatform(
         extraSettingLabel = "Favorites / Following Feed",
         extraSettingHelp = "Opens directly to accounts you follow instead of algorithmic discovery.",
         secondaryBlockLabel = "Strict Block DM & Story Reels",
-        secondaryBlockHelp = "By default, individually shared DM and Story Reels open scroll-locked (single item only). Turn this on to hide them completely."
+        secondaryBlockHelp = "By default, individually shared DM and Story Reels open scroll-locked (single item only). Turn this on to hide them completely.",
+        allowedWebHosts = listOf(
+            "instagram.com", "instagr.am", "cdninstagram.com",
+            "facebook.com", "fb.com", "fbcdn.net", "meta.com",
+            "threads.net"
+        )
     ),
     YOUTUBE(
         id = "youtube",
@@ -41,7 +49,11 @@ enum class SocialPlatform(
         extraSettingLabel = "Open Shorts as Normal Video",
         extraSettingHelp = "Converts shared /shorts/ links into the standard video player without swipe.",
         secondaryBlockLabel = "Block Comments",
-        secondaryBlockHelp = "Hides comment sections beneath videos to stay focused."
+        secondaryBlockHelp = "Hides comment sections beneath videos to stay focused.",
+        allowedWebHosts = listOf(
+            "youtube.com", "youtu.be", "youtube-nocookie.com",
+            "google.com", "googlevideo.com", "ytimg.com", "ggpht.com", "gstatic.com"
+        )
     ),
     SNAPCHAT(
         id = "snapchat",
@@ -56,6 +68,9 @@ enum class SocialPlatform(
         extraSettingHelp = "Optimizes Snapchat Web layout for mobile chat and friends' stories.",
         secondaryBlockLabel = "Block Public Stories",
         secondaryBlockHelp = "Hides public creator stories while keeping close friends visible.",
+        allowedWebHosts = listOf(
+            "snapchat.com", "sc-cdn.net", "snap.com", "google.com", "gstatic.com"
+        ),
         requiresDesktopUserAgent = true
     ),
     X(
@@ -70,16 +85,52 @@ enum class SocialPlatform(
         extraSettingLabel = "Auto-Switch to Following",
         extraSettingHelp = "Automatically keeps your timeline locked to chronological Following posts.",
         secondaryBlockLabel = "Block Video Swipe",
-        secondaryBlockHelp = "Blocks immersive full-screen short video swiping."
+        secondaryBlockHelp = "Blocks immersive full-screen short video swiping.",
+        allowedWebHosts = listOf(
+            "x.com", "twitter.com", "twimg.com", "t.co",
+            "google.com", "apple.com", "gstatic.com"
+        )
     );
+
+    fun isAllowedWebHost(rawUrl: String): Boolean {
+        val host = extractHost(rawUrl) ?: return false
+        return allowedWebHosts.any { allowed -> host == allowed || host.endsWith(".$allowed") }
+    }
+
+    fun isPrimaryOrigin(rawUrl: String): Boolean {
+        val host = extractHost(rawUrl) ?: return false
+        return hostPatterns.any { allowed -> host == allowed || host.endsWith(".$allowed") }
+    }
 
     companion object {
         fun fromId(id: String): SocialPlatform? = entries.firstOrNull { it.id == id }
 
+        fun extractHost(rawUrl: String): String? {
+            val trimmed = rawUrl.trim()
+            if (trimmed.isEmpty()) return null
+            val withScheme = if (trimmed.startsWith("http://", ignoreCase = true) ||
+                trimmed.startsWith("https://", ignoreCase = true)
+            ) {
+                trimmed
+            } else if (!trimmed.contains("://")) {
+                "https://$trimmed"
+            } else {
+                return null
+            }
+            return try {
+                val uri = URI(withScheme)
+                val scheme = uri.scheme?.lowercase()
+                if (scheme != "http" && scheme != "https") return null
+                uri.host?.lowercase()?.trimEnd('.')?.takeIf { it.isNotEmpty() }
+            } catch (_: Exception) {
+                null
+            }
+        }
+
         fun detectFromUrl(rawUrl: String): SocialPlatform? {
-            val normalized = rawUrl.trim().lowercase()
+            val host = extractHost(rawUrl) ?: return null
             return entries.firstOrNull { platform ->
-                platform.hostPatterns.any { host -> normalized.contains(host) }
+                platform.hostPatterns.any { allowed -> host == allowed || host.endsWith(".$allowed") }
             }
         }
 

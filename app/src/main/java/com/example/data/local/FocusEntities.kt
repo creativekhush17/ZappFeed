@@ -40,8 +40,8 @@ data class PlatformRuleEntity(
             },
             blockShortForm = true,
             blockExploreOrSearch = platform == SocialPlatform.SNAPCHAT,
-            blockAds = true,
-            blockSuggested = platform != SocialPlatform.INSTAGRAM,
+            blockAds = platform != SocialPlatform.YOUTUBE,
+            blockSuggested = true,
             blockSecondary = false,
             extraSettingEnabled = platform != SocialPlatform.INSTAGRAM
         )
@@ -58,7 +58,8 @@ data class DailyUsageEntity(
     val secondsSpent: Long = 0L,
     val adsBlocked: Int = 0,
     val suggestedBlocked: Int = 0,
-    val shortFormBlocked: Int = 0
+    val shortFormBlocked: Int = 0,
+    val bonusSecondsGranted: Long = 0L
 )
 
 @Entity(tableName = "day_schedules")

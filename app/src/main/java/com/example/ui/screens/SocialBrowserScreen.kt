@@ -2,7 +2,9 @@ package com.example.ui.screens
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -12,6 +14,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import kotlin.math.abs
+import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
@@ -128,8 +131,10 @@ fun SocialBrowserScreen(
     onUpdateRule: (PlatformRuleEntity) -> Unit,
     onRecordSeconds: (Long) -> Unit,
     onRecordBlocked: (String) -> Unit,
+    onGrantBonusSeconds: (Long) -> Unit = {},
     onClose: () -> Unit,
     todayPlatformSeconds: Long = 0L,
+    todayBonusSeconds: Long = 0L,
     todayTotalSeconds: Long = 0L,
     dailyGoalMinutes: Int = 0
 ) {
@@ -165,7 +170,9 @@ fun SocialBrowserScreen(
 
     var sessionSeconds by remember { mutableLongStateOf(0L) }
     var unflushedSeconds by remember { mutableLongStateOf(0L) }
-    var extraBonusSeconds by remember(platform) { mutableLongStateOf(0L) }
+    val latestOnGrantBonusSeconds by rememberUpdatedState(onGrantBonusSeconds)
+    var localBonusSeconds by remember(platform) { mutableLongStateOf(0L) }
+    val extraBonusSeconds = maxOf(todayBonusSeconds, localBonusSeconds)
     var timeLimitLocked by remember(platform) { mutableStateOf(false) }
     var timeLimitReason by remember(platform) { mutableStateOf<String?>(null) }
     var showReelsBlockedOverlay by remember(platform) { mutableStateOf(false) }
@@ -180,7 +187,9 @@ fun SocialBrowserScreen(
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var webViewGeneration by remember { mutableIntStateOf(0) }
     var rendererCrashCount by remember { mutableIntStateOf(0) }
-    var useSoftwareLayer by remember { mutableStateOf(isVirtualEmulator()) }
+    // Keep hardware/Chromium default compositor at startup so WebView video & feed layers never turn black;
+    // only fall back to View.LAYER_TYPE_SOFTWARE after an actual renderer crash.
+    var useSoftwareLayer by remember { mutableStateOf(false) }
     var lastStableUrl by remember { mutableStateOf<String?>(initialUrl) }
 
     // Fullscreen custom view state (e.g., YouTube landscape fullscreen video)
@@ -275,9 +284,13 @@ fun SocialBrowserScreen(
     }
 
     val dismissReelsBlockedOverlay: () -> Unit = {
+        val savedDirect = singleReelLockHolder.lastDirectUrl.takeIf {
+            it.isNotBlank() && InstagramFilterEngine.isDirectMessageUrl(it)
+        }
         val target = reelsBlockedReturnUrl
             ?.takeIf { it.isNotBlank() && !InstagramFilterEngine.isAnyReelUrl(it) }
             ?: instagramGuard?.revokePermitAndGetReturnUrl()
+            ?: savedDirect
             ?: InstagramFilterEngine.defaultHomeUrl(latestRule)
         instagramGuard?.revokePermitAndGetReturnUrl()
         singleReelLockHolder.active = false
@@ -290,8 +303,19 @@ fun SocialBrowserScreen(
             if (curIsReel) {
                 wv.loadUrl(target)
             } else {
-                // Close in-page DM video modal without reloading the chat scroll position
-                safeEvaluateJs(wv, "if(typeof window.__flIgDismissOverlayDialog==='function'){window.__flIgDismissOverlayDialog();}")
+                // Close in-page DM video modal without losing scroll position; fall back to chat reload if stuck
+                wv.evaluateJavascript(
+                    "(function(){try{if(typeof window.__flIgDismissOverlayDialog==='function'){return String(window.__flIgDismissOverlayDialog());}}catch(e){}return 'false';})();"
+                ) { result ->
+                    val dismissed = result?.contains("true") == true
+                    if (!dismissed) {
+                        mainHandler.post {
+                            if (webViewRef === wv && !samePageUrl(wv.url, target)) {
+                                wv.loadUrl(target)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -470,8 +494,9 @@ fun SocialBrowserScreen(
                                 ViewGroup.LayoutParams.MATCH_PARENT
                             )
 
-                            // Use software compositing on virtual emulators lacking a hardware
-                            // DRM rendernode, or after any renderer crash on physical devices.
+                            setBackgroundColor(android.graphics.Color.WHITE)
+
+                            // Only switch to software layer after an actual renderer crash fallback
                             if (useSoftwareLayer) {
                                 setLayerType(View.LAYER_TYPE_SOFTWARE, null)
                             }
@@ -483,12 +508,23 @@ fun SocialBrowserScreen(
                             }
 
                             // Native touch intercept: blocks Chromium compositor-thread vertical swipes
-                            // ONLY while viewing a single permitted/opened Instagram Reel.
-                            // Zero overhead & 100% native scrolling on Home feed, Explore, DMs, YouTube, etc.
+                            // while viewing a single Instagram Reel (/reel/, /reels/, or JS-detected DM modal video).
                             if (platform == SocialPlatform.INSTAGRAM) {
                                 setOnTouchListener { view, event ->
-                                    if (!singleReelLockHolder.active || !latestRule.blockShortForm) {
-                                        triggeredSwipe = false
+                                    // Swallow the remainder of an already-blocked swipe gesture so it never leaks to compositor
+                                    if (triggeredSwipe) {
+                                        if (event.actionMasked == MotionEvent.ACTION_UP ||
+                                            event.actionMasked == MotionEvent.ACTION_CANCEL
+                                        ) {
+                                            triggeredSwipe = false
+                                        }
+                                        return@setOnTouchListener true
+                                    }
+                                    val wv = view as? WebView
+                                    val curUrl = wv?.url.orEmpty()
+                                    val onReelUrl = curUrl.isNotBlank() && InstagramFilterEngine.isAnyReelUrl(curUrl)
+                                    val lockActive = singleReelLockHolder.active || onReelUrl
+                                    if (!lockActive || !latestRule.blockShortForm) {
                                         return@setOnTouchListener false
                                     }
                                     when (event.actionMasked) {
@@ -501,27 +537,31 @@ fun SocialBrowserScreen(
                                         MotionEvent.ACTION_MOVE -> {
                                             val dy = abs(event.y - downY)
                                             val dx = abs(event.x - downX)
-                                            if (dy > touchSlopPx && dy > dx * 1.15f) {
-                                                if (!triggeredSwipe) {
-                                                    triggeredSwipe = true
-                                                    val wv = view as? WebView
-                                                    wv?.let { safeEvaluateJs(it, PAUSE_ALL_VIDEOS_JS) }
-                                                    val ret = instagramGuard?.revokePermitAndGetReturnUrl()
-                                                        ?: singleReelLockHolder.returnUrl.takeIf {
-                                                            it.isNotBlank() && !InstagramFilterEngine.isAnyReelUrl(it)
-                                                        }
-                                                        ?: InstagramFilterEngine.defaultHomeUrl(latestRule)
-                                                    singleReelLockHolder.active = false
-                                                    mainHandler.post {
-                                                        reelsBlockedReturnUrl = ret
-                                                        showReelsBlockedOverlay = true
-                                                        latestOnRecordBlocked("shortform")
-                                                        webViewRef?.let { activeWv ->
-                                                            safeEvaluateJs(activeWv, PAUSE_ALL_VIDEOS_JS)
-                                                            val curUrl = activeWv.url.orEmpty()
-                                                            if (curUrl.isNotBlank() && InstagramFilterEngine.isAnyReelUrl(curUrl)) {
-                                                                activeWv.loadUrl(ret)
-                                                            }
+                                            if (dy > touchSlopPx && dy > dx * 1.1f) {
+                                                triggeredSwipe = true
+                                                wv?.let { safeEvaluateJs(it, PAUSE_ALL_VIDEOS_JS) }
+                                                val ret = instagramGuard?.revokePermitAndGetReturnUrl()
+                                                    ?: singleReelLockHolder.returnUrl.takeIf {
+                                                        it.isNotBlank() && !InstagramFilterEngine.isAnyReelUrl(it)
+                                                    }
+                                                    ?: singleReelLockHolder.lastDirectUrl.takeIf {
+                                                        it.isNotBlank() && InstagramFilterEngine.isDirectMessageUrl(it)
+                                                    }
+                                                    ?: if (curUrl.contains("/direct/", ignoreCase = true)) {
+                                                        curUrl
+                                                    } else {
+                                                        InstagramFilterEngine.defaultHomeUrl(latestRule)
+                                                    }
+                                                singleReelLockHolder.active = false
+                                                mainHandler.post {
+                                                    reelsBlockedReturnUrl = ret
+                                                    showReelsBlockedOverlay = true
+                                                    latestOnRecordBlocked("shortform")
+                                                    webViewRef?.let { activeWv ->
+                                                        safeEvaluateJs(activeWv, PAUSE_ALL_VIDEOS_JS)
+                                                        val activeUrl = activeWv.url.orEmpty()
+                                                        if (activeUrl.isNotBlank() && InstagramFilterEngine.isAnyReelUrl(activeUrl)) {
+                                                            activeWv.loadUrl(ret)
                                                         }
                                                     }
                                                 }
@@ -530,11 +570,6 @@ fun SocialBrowserScreen(
                                                 false
                                             }
                                         }
-                                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                                            val consumed = triggeredSwipe
-                                            triggeredSwipe = false
-                                            consumed
-                                        }
                                         else -> false
                                     }
                                 }
@@ -542,6 +577,7 @@ fun SocialBrowserScreen(
 
                             val cookieManager = CookieManager.getInstance()
                             cookieManager.setAcceptCookie(true)
+                            // Required for Meta/Google/Snap cross-domain OAuth sign-in inside WebView
                             cookieManager.setAcceptThirdPartyCookies(this, true)
 
                             settings.apply {
@@ -549,6 +585,9 @@ fun SocialBrowserScreen(
                                 domStorageEnabled = true
                                 databaseEnabled = true
                                 mediaPlaybackRequiresUserGesture = false
+                                allowFileAccess = false
+                                allowContentAccess = false
+                                javaScriptCanOpenWindowsAutomatically = false
                                 // Mobile-first sites like Instagram scroll cleaner without overview/zoom jitter
                                 val isInstagram = platform == SocialPlatform.INSTAGRAM
                                 loadWithOverviewMode = !isInstagram
@@ -556,7 +595,10 @@ fun SocialBrowserScreen(
                                 setSupportZoom(!isInstagram)
                                 builtInZoomControls = !isInstagram
                                 displayZoomControls = false
-                                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                                offscreenPreRaster = false
+                                cacheMode = WebSettings.LOAD_DEFAULT
+                                setNeedInitialFocus(false)
+                                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                 userAgentString = PlatformFilterEngine.userAgentFor(platform)
                             }
 
@@ -610,11 +652,23 @@ fun SocialBrowserScreen(
                                     @JavascriptInterface
                                     fun onReelsBlockedOverlay(reason: String, returnUrl: String) {
                                         if (platform != SocialPlatform.INSTAGRAM) return
-                                        singleReelLockHolder.active = false
+                                        val wasReelLocked = singleReelLockHolder.active
                                         mainHandler.post {
+                                            val curUrl = webViewRef?.url.orEmpty()
+                                            val onHomeFeed = curUrl.equals("https://www.instagram.com/", ignoreCase = true) ||
+                                                curUrl.equals("https://www.instagram.com", ignoreCase = true) ||
+                                                curUrl.startsWith("https://www.instagram.com/?", ignoreCase = true)
+                                            // Never let a stray JS callback paint the black block screen over Home feed
+                                            if (onHomeFeed && !wasReelLocked && reason != "reels_feed" && reason != "next_reel") {
+                                                return@post
+                                            }
+                                            singleReelLockHolder.active = false
                                             val fallback = instagramGuard?.revokePermitAndGetReturnUrl()
                                                 ?: singleReelLockHolder.returnUrl.takeIf {
                                                     it.isNotBlank() && !InstagramFilterEngine.isAnyReelUrl(it)
+                                                }
+                                                ?: singleReelLockHolder.lastDirectUrl.takeIf {
+                                                    it.isNotBlank() && InstagramFilterEngine.isDirectMessageUrl(it)
                                                 }
                                                 ?: InstagramFilterEngine.defaultHomeUrl(latestRule)
                                             val safeTarget = returnUrl
@@ -625,8 +679,6 @@ fun SocialBrowserScreen(
                                             latestOnRecordBlocked("shortform")
                                             webViewRef?.let { wv ->
                                                 safeEvaluateJs(wv, PAUSE_ALL_VIDEOS_JS)
-                                                val curUrl = wv.url.orEmpty()
-                                                // Avoid reloading DM chat or Home feed if already sitting on safeTarget
                                                 if (curUrl.isNotBlank() && InstagramFilterEngine.isAnyReelUrl(curUrl)) {
                                                     wv.loadUrl(safeTarget)
                                                 }
@@ -645,7 +697,7 @@ fun SocialBrowserScreen(
                                         }
                                     }
                                 },
-                                "FocusLiteBridge"
+                                "ZappFeedBridge"
                             )
 
                             webViewClient = object : WebViewClient() {
@@ -664,15 +716,26 @@ fun SocialBrowserScreen(
                                             rule = ruleHolder.current
                                         )
                                     ) {
-                                        val isApiJson = reqUrl.contains("/api/v1/")
+                                        val isApiJson = reqUrl.contains("/api/v1/") ||
+                                            reqUrl.contains("/logging_client_events")
                                         val body = if (isApiJson) "{}" else ""
                                         val mime = if (isApiJson) "application/json" else "text/plain"
+                                        val origin = request.requestHeaders?.get("Origin")
+                                            ?: request.requestHeaders?.get("origin")
+                                        val headers = if (!origin.isNullOrBlank()) {
+                                            mapOf(
+                                                "Access-Control-Allow-Origin" to origin,
+                                                "Access-Control-Allow-Credentials" to "true"
+                                            )
+                                        } else {
+                                            emptyMap()
+                                        }
                                         return WebResourceResponse(
                                             mime,
                                             "utf-8",
                                             200,
                                             "OK",
-                                            mapOf("Access-Control-Allow-Origin" to "*"),
+                                            headers,
                                             ByteArrayInputStream(body.toByteArray(Charsets.UTF_8))
                                         )
                                     }
@@ -685,6 +748,17 @@ fun SocialBrowserScreen(
                                 ): Boolean {
                                     if (view !== webViewRef) return true
                                     val url = request.url.toString()
+                                    val scheme = request.url?.scheme?.lowercase().orEmpty()
+                                    // Security: open non-platform external links in system browser so ZappFeedBridge is never exposed
+                                    if (scheme != "http" && scheme != "https") {
+                                        return true
+                                    }
+                                    if (request.isForMainFrame && !platform.isAllowedWebHost(url)) {
+                                        try {
+                                            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                        } catch (_: Throwable) {}
+                                        return true
+                                    }
                                     val decision = if (platform == SocialPlatform.INSTAGRAM) {
                                         InstagramFilterEngine.evaluateUrl(url, latestRule, instagramGuard)
                                     } else {
@@ -744,6 +818,9 @@ fun SocialBrowserScreen(
                                     )
                                     safeEvaluateJs(view, script)
                                     if (platform == SocialPlatform.INSTAGRAM && !url.isNullOrBlank()) {
+                                        if (InstagramFilterEngine.isDirectMessageUrl(url)) {
+                                            singleReelLockHolder.lastDirectUrl = url
+                                        }
                                         instagramGuard?.onVisitedUrl(url)
                                         val permit = instagramGuard?.currentPermit()
                                         singleReelLockHolder.active = permit != null
@@ -821,9 +898,15 @@ fun SocialBrowserScreen(
                                             if (platform == SocialPlatform.INSTAGRAM) {
                                                 instagramGuard?.onVisitedUrl(url)
                                                 val permit = instagramGuard?.currentPermit()
-                                                singleReelLockHolder.active = permit != null
+                                                val isDmUrl = InstagramFilterEngine.isDirectMessageUrl(url)
+                                                if (isDmUrl) {
+                                                    singleReelLockHolder.lastDirectUrl = url
+                                                }
                                                 if (permit != null) {
+                                                    singleReelLockHolder.active = true
                                                     singleReelLockHolder.returnUrl = permit.returnUrl
+                                                } else if (!isDmUrl) {
+                                                    singleReelLockHolder.active = false
                                                 }
                                                 safeEvaluateJs(
                                                     view,
@@ -898,7 +981,11 @@ fun SocialBrowserScreen(
                                     mainHandler.post {
                                         if (rendererCrashCount < 2) {
                                             rendererCrashCount++
-                                            useSoftwareLayer = true
+                                            // Keep normal compositor on the first recovery so WebView doesn't turn black;
+                                            // only fall back to software layer if a second real crash occurs.
+                                            if (didCrash && rendererCrashCount >= 2) {
+                                                useSoftwareLayer = true
+                                            }
                                             networkErrorMessage = null
                                             rendererErrorMessage = null
                                             isLoading = true
@@ -908,12 +995,22 @@ fun SocialBrowserScreen(
                                             rendererErrorMessage = "${platform.displayName} stopped unexpectedly in the browser engine. Tap Retry to reopen your page."
                                         }
                                     }
-                                    // Return true so Android does NOT kill the FocusLite host process
+                                    // Return true so Android does NOT kill the ZappFeed host process
                                     return true
                                 }
                             }
 
                             webChromeClient = object : WebChromeClient() {
+                                override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                                    if (consoleMessage?.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                                        Log.w(
+                                            "SocialBrowserScreen",
+                                            "[${platform.id}] JS error at ${consoleMessage.sourceId()}:${consoleMessage.lineNumber()}: ${consoleMessage.message()}"
+                                        )
+                                    }
+                                    return super.onConsoleMessage(consoleMessage)
+                                }
+
                                 override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                     if (view !== webViewRef) return
                                     pageProgress = newProgress
@@ -936,15 +1033,25 @@ fun SocialBrowserScreen(
 
                                 override fun onPermissionRequest(request: PermissionRequest?) {
                                     val req = request ?: return
+                                    val originUrl = req.origin?.toString().orEmpty()
+                                    // Security: only trust camera/mic requests from the active platform's primary origin
+                                    if (!platform.isPrimaryOrigin(originUrl)) {
+                                        req.deny()
+                                        return
+                                    }
                                     val needed = mutableListOf<String>()
+                                    val allowedResources = mutableListOf<String>()
                                     if (req.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) {
                                         needed += Manifest.permission.CAMERA
+                                        allowedResources += PermissionRequest.RESOURCE_VIDEO_CAPTURE
                                     }
                                     if (req.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
                                         needed += Manifest.permission.RECORD_AUDIO
+                                        allowedResources += PermissionRequest.RESOURCE_AUDIO_CAPTURE
                                     }
-                                    if (needed.isEmpty()) {
-                                        req.grant(req.resources)
+                                    // Deny unknown/non-media browser permissions (e.g., MIDI, DRM) instead of blindly granting
+                                    if (needed.isEmpty() || allowedResources.size != req.resources.size) {
+                                        req.deny()
                                     } else {
                                         pendingWebPermission = req
                                         mediaPermissionLauncher.launch(needed.toTypedArray())
@@ -1125,7 +1232,8 @@ fun SocialBrowserScreen(
             message = timeLimitReason ?: "You reached your daily limit for ${platform.displayName}.",
             canExtendOnce = !strictModeEnabled && extraBonusSeconds == 0L,
             onExtendOnce = {
-                extraBonusSeconds += 300L
+                localBonusSeconds += 300L
+                latestOnGrantBonusSeconds(300L)
                 timeLimitLocked = false
             },
             onCloseApp = onClose
@@ -1250,6 +1358,16 @@ private fun ReelsBlockedFullScreenOverlay(
     onGoBack: () -> Unit
 ) {
     val noRipple = remember { MutableInteractionSource() }
+    val latestOnGoBack by rememberUpdatedState(onGoBack)
+    var secondsLeft by remember { mutableIntStateOf(2) }
+
+    LaunchedEffect(Unit) {
+        delay(1000L)
+        secondsLeft = 1
+        delay(1000L)
+        latestOnGoBack()
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1278,7 +1396,16 @@ private fun ReelsBlockedFullScreenOverlay(
                 textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(48.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = if (returnToMessages) "Returning to chat in ${secondsLeft}s…" else "Returning in ${secondsLeft}s…",
+                color = Color.White.copy(alpha = 0.62f),
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.height(40.dp))
 
             ZappFeedBlockedMark(
                 modifier = Modifier.size(88.dp)
@@ -1418,6 +1545,9 @@ private class VolatileBooleanHolder(initial: Boolean) {
 
     @Volatile
     var returnUrl: String = ""
+
+    @Volatile
+    var lastDirectUrl: String = ""
 }
 
 private fun samePageUrl(a: String?, b: String?): Boolean {
@@ -1431,24 +1561,11 @@ private fun safeEvaluateJs(view: WebView, script: String) {
     } catch (_: Throwable) {}
 }
 
-private fun isVirtualEmulator(): Boolean {
-    val hw = Build.HARDWARE.lowercase()
-    val product = Build.PRODUCT.lowercase()
-    val fingerprint = Build.FINGERPRINT.lowercase()
-    val model = Build.MODEL.lowercase()
-    return hw.contains("goldfish") ||
-        hw.contains("ranchu") ||
-        hw.contains("cuttlefish") ||
-        product.contains("sdk") ||
-        product.contains("emulator") ||
-        product.contains("simulator") ||
-        fingerprint.startsWith("generic") ||
-        fingerprint.contains("test-keys") && model.contains("emulator") ||
-        model.contains("android sdk built for")
-}
-
 private fun destroyWebViewSafely(view: WebView?) {
     if (view == null) return
+    try {
+        view.setOnTouchListener(null)
+    } catch (_: Throwable) {}
     try {
         view.clearAnimation()
     } catch (_: Throwable) {}
@@ -1456,7 +1573,10 @@ private fun destroyWebViewSafely(view: WebView?) {
         view.stopLoading()
     } catch (_: Throwable) {}
     try {
-        view.removeJavascriptInterface("FocusLiteBridge")
+        view.removeJavascriptInterface("ZappFeedBridge")
+    } catch (_: Throwable) {}
+    try {
+        view.removeAllViews()
     } catch (_: Throwable) {}
     try {
         (view.parent as? ViewGroup)?.removeView(view)

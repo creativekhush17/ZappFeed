@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         DailyUsageEntity::class,
         DayScheduleEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class FocusDatabase : RoomDatabase() {
@@ -43,6 +43,20 @@ abstract class FocusDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Enable followed-only Home feed (hide Suggested posts, Suggested Reels, Follow suggestions)
+                // on Instagram by default while keeping Stories & single DM/Story Reels intact.
+                db.execSQL(
+                    "UPDATE platform_rules SET blockSuggested = 1 WHERE platformId = 'instagram'"
+                )
+                // Persist daily +5 min grace extension so closing/reopening the browser cannot bypass limits.
+                db.execSQL(
+                    "ALTER TABLE daily_usage ADD COLUMN bonusSecondsGranted INTEGER NOT NULL DEFAULT 0"
+                )
+            }
+        }
+
         fun getInstance(context: Context): FocusDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -50,7 +64,7 @@ abstract class FocusDatabase : RoomDatabase() {
                     FocusDatabase::class.java,
                     "focuslite_local.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }

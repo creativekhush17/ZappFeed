@@ -264,6 +264,10 @@ class InstagramFilterEngineTest {
         assertFalse(InstagramFilterEngine.shouldBlockNetworkRequest("https://www.instagram.com/api/v1/direct_v2/inbox/", false, rule))
         assertFalse(InstagramFilterEngine.shouldBlockNetworkRequest("https://www.instagram.com/accounts/login/ajax/", false, rule))
         assertFalse(InstagramFilterEngine.shouldBlockNetworkRequest("https://www.instagram.com/api/v1/clips/item/?id=123", false, rule))
+        assertFalse(InstagramFilterEngine.shouldBlockNetworkRequest("https://www.instagram.com/btmanifest/1018500000/instagram/main", false, rule))
+        assertFalse(InstagramFilterEngine.shouldBlockNetworkRequest("https://www.instagram.com/ajax/bz", false, rule))
+        assertFalse(InstagramFilterEngine.shouldBlockNetworkRequest("https://www.instagram.com/falco", false, rule))
+        assertFalse(InstagramFilterEngine.shouldBlockNetworkRequest("https://www.instagram.com/graphql/query?query_hash=ad_impression", false, rule))
     }
 
     @Test

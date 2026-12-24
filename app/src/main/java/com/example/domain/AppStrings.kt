@@ -19,6 +19,10 @@ enum class AppLanguage(
     KO("ko", "한국어", "🇰🇷");
 
     companion object {
+        // Fully translated production locales shown in the language picker.
+        // Remaining enum values stay available for future translation packs without breaking saved prefs.
+        val availableLanguages: List<AppLanguage> = listOf(EN, HI, HINGLISH)
+
         fun fromCode(code: String): AppLanguage =
             entries.firstOrNull { it.code == code } ?: EN
     }

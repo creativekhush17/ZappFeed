@@ -1,15 +1,18 @@
 package com.example.domain
 
 import com.example.data.local.PlatformRuleEntity
+import org.json.JSONObject
 
 /**
- * Generates FocusLite's isolated, high-performance Instagram page engine:
+ * Generates ZappFeed's isolated, high-performance Instagram page engine:
  *  - One-time idempotent bootstrap (config-only updates on rule toggles; no full re-parsing).
- *  - Zero 350ms full-DOM polling (replaced by incremental MutationObserver + rAF batching).
- *  - Pre-render fetch + XMLHttpRequest JSON stripping for Ads and Reels before React mounts them.
- *  - Context-tagged CSS rules preventing visual flashes.
+ *  - Zero 350ms full-DOM polling (incremental MutationObserver + rAF batching).
+ *  - Pre-render fetch + XMLHttpRequest JSON stripping for Ads, Reels, Suggested posts, and
+ *    Follow suggestions while strictly preserving Stories tray & pagination cursors.
+ *  - Smart "You're all caught up" banner & scroll-sentinel nudge so Home feed never blanks.
+ *  - Context-tagged CSS rules preventing visual flashes and sticky scroll locks on Home.
  *  - Scoped single-item DM & Story Reel guard with vertical swipe/scroll/auto-advance lock
- *    while preserving ordinary uploaded photo/video Stories and non-Reel Explore videos.
+ *    that shows ZappFeed's black block screen and returns straight to chat.
  */
 object InstagramScriptBuilder {
 
@@ -41,8 +44,8 @@ object InstagramScriptBuilder {
                     if (typeof window.__flIgUnlockScrollContainers === 'function') {
                       window.__flIgUnlockScrollContainers();
                     }
-                    if (window.FocusLiteBridge && typeof window.FocusLiteBridge.setSingleReelActive === 'function') {
-                      window.FocusLiteBridge.setSingleReelActive(false, '');
+                    if (window.ZappFeedBridge && typeof window.ZappFeedBridge.setSingleReelActive === 'function') {
+                      window.ZappFeedBridge.setSingleReelActive(false, '');
                     }
                   } catch (e) {}
                 })();
@@ -53,17 +56,17 @@ object InstagramScriptBuilder {
             InstagramReelOrigin.STORY -> "story"
             InstagramReelOrigin.NONE -> "none"
         }
-        val escapedCode = permit.shortcode.replace("\\", "\\\\").replace("'", "\\'")
-        val escapedReturn = permit.returnUrl.replace("\\", "\\\\").replace("'", "\\'")
+        val quotedCode = JSONObject.quote(permit.shortcode)
+        val quotedReturn = JSONObject.quote(permit.returnUrl)
         return """
             (function() {
               try {
                 window.__flIgScope = {
                   origin: '$originStr',
-                  shortcode: '$escapedCode',
-                  returnUrl: '$escapedReturn'
+                  shortcode: $quotedCode,
+                  returnUrl: $quotedReturn
                 };
-                window.__flIgBlockedReturnUrl = '$escapedReturn';
+                window.__flIgBlockedReturnUrl = $quotedReturn;
                 window.__flIgOverlayShown = false;
                 window.__flIgFirstVideoKey = null;
                 if (document.documentElement) {
@@ -71,8 +74,8 @@ object InstagramScriptBuilder {
                 }
                 if (typeof window.__flIgSyncReelLock === 'function') {
                   window.__flIgSyncReelLock();
-                } else if (window.FocusLiteBridge && typeof window.FocusLiteBridge.setSingleReelActive === 'function') {
-                  window.FocusLiteBridge.setSingleReelActive(true, '$escapedReturn');
+                } else if (window.ZappFeedBridge && typeof window.ZappFeedBridge.setSingleReelActive === 'function') {
+                  window.ZappFeedBridge.setSingleReelActive(true, $quotedReturn);
                 }
               } catch (e) {}
             })();
@@ -127,10 +130,10 @@ object InstagramScriptBuilder {
                     statsTimer = setTimeout(function() {
                       statsTimer = null;
                       try {
-                        if (window.FocusLiteBridge && typeof window.FocusLiteBridge.onBlocked === 'function') {
-                          if (statsQueue.ad > 0) window.FocusLiteBridge.onBlocked('ad');
-                          if (statsQueue.suggested > 0) window.FocusLiteBridge.onBlocked('suggested');
-                          if (statsQueue.shortform > 0) window.FocusLiteBridge.onBlocked('shortform');
+                        if (window.ZappFeedBridge && typeof window.ZappFeedBridge.onBlocked === 'function') {
+                          if (statsQueue.ad > 0) window.ZappFeedBridge.onBlocked('ad');
+                          if (statsQueue.suggested > 0) window.ZappFeedBridge.onBlocked('suggested');
+                          if (statsQueue.shortform > 0) window.ZappFeedBridge.onBlocked('shortform');
                         }
                       } catch (e) {}
                       statsQueue.ad = 0;
@@ -142,8 +145,8 @@ object InstagramScriptBuilder {
 
                 function notifyRouteBlock(msg) {
                   try {
-                    if (window.FocusLiteBridge && typeof window.FocusLiteBridge.onRouteBlocked === 'function') {
-                      window.FocusLiteBridge.onRouteBlocked(msg);
+                    if (window.ZappFeedBridge && typeof window.ZappFeedBridge.onRouteBlocked === 'function') {
+                      window.ZappFeedBridge.onRouteBlocked(msg);
                     }
                   } catch (e) {}
                 }
@@ -155,8 +158,8 @@ object InstagramScriptBuilder {
                     returnUrl: returnUrl
                   };
                   try {
-                    if (window.FocusLiteBridge && typeof window.FocusLiteBridge.requestScopedReelPermit === 'function') {
-                      window.FocusLiteBridge.requestScopedReelPermit(origin, shortcode, returnUrl);
+                    if (window.ZappFeedBridge && typeof window.ZappFeedBridge.requestScopedReelPermit === 'function') {
+                      window.ZappFeedBridge.requestScopedReelPermit(origin, shortcode, returnUrl);
                     }
                   } catch (e) {}
                 }
@@ -190,13 +193,13 @@ object InstagramScriptBuilder {
                     window.__flIgUnlockScrollContainers();
                   }
                   try {
-                    if (window.FocusLiteBridge && typeof window.FocusLiteBridge.setSingleReelActive === 'function') {
-                      window.FocusLiteBridge.setSingleReelActive(false, ret);
+                    if (window.ZappFeedBridge && typeof window.ZappFeedBridge.setSingleReelActive === 'function') {
+                      window.ZappFeedBridge.setSingleReelActive(false, ret);
                     }
                   } catch (e) {}
                   try {
-                    if (window.FocusLiteBridge && typeof window.FocusLiteBridge.onReelsBlockedOverlay === 'function') {
-                      window.FocusLiteBridge.onReelsBlockedOverlay(reason || 'scroll', ret);
+                    if (window.ZappFeedBridge && typeof window.ZappFeedBridge.onReelsBlockedOverlay === 'function') {
+                      window.ZappFeedBridge.onReelsBlockedOverlay(reason || 'scroll', ret);
                       return;
                     }
                   } catch (e) {}
@@ -208,10 +211,20 @@ object InstagramScriptBuilder {
                   try {
                     window.__flIgOverlayShown = false;
                     window.__flIgFirstVideoKey = null;
-                    var dlgs = document.querySelectorAll('div[role="dialog"]');
+                    lastReportedReelActive = false;
+                    lastScrollAnchorTop = -1;
+                    unlockScrollContainers();
+                    if (document.documentElement) {
+                      document.documentElement.classList.remove('fl-ctx-single-reel');
+                    }
+                    var dlgs = document.querySelectorAll('div[role="dialog"], div[role="presentation"]');
                     for (var i = 0; i < dlgs.length; i++) {
                       if (dlgs[i].querySelector('video')) {
-                        var closeBtn = dlgs[i].querySelector('button[aria-label="Close"], svg[aria-label="Close"], [role="button"][aria-label="Close"]');
+                        var closeBtn = dlgs[i].querySelector(
+                          'button[aria-label="Close"], svg[aria-label="Close"], [role="button"][aria-label="Close"], ' +
+                          'button[aria-label="Back"], svg[aria-label="Back"], [role="button"][aria-label="Back"], ' +
+                          'button[aria-label="Dismiss"], [role="button"][aria-label="Dismiss"]'
+                        );
                         if (closeBtn) {
                           (closeBtn.closest('button, [role="button"]') || closeBtn).click();
                           return true;
@@ -228,8 +241,8 @@ object InstagramScriptBuilder {
                   window.__flIgScope = { origin: 'none', shortcode: null, returnUrl: null };
                   if (toastMsg) notifyRouteBlock(toastMsg);
                   try {
-                    if (window.FocusLiteBridge && typeof window.FocusLiteBridge.exitScopedReel === 'function') {
-                      window.FocusLiteBridge.exitScopedReel();
+                    if (window.ZappFeedBridge && typeof window.ZappFeedBridge.exitScopedReel === 'function') {
+                      window.ZappFeedBridge.exitScopedReel();
                       return;
                     }
                   } catch (e) {}
@@ -266,17 +279,50 @@ object InstagramScriptBuilder {
 
                 function hasVisibleDialogReel() {
                   var path = (window.location.pathname || '/').toLowerCase();
-                  if (path !== '/direct' && path.indexOf('/direct/') !== 0 && path.indexOf('/stories/') !== 0) {
+                  var isDm = path === '/direct' || path.indexOf('/direct/') === 0;
+                  var isPost = path.indexOf('/p/') === 0;
+                  if (!isDm && !isPost && path.indexOf('/stories/') !== 0) {
                     return false;
                   }
-                  var dlgs = document.querySelectorAll('div[role="dialog"]');
+                  var dlgs = document.querySelectorAll('div[role="dialog"], div[role="presentation"]');
                   for (var i = 0; i < dlgs.length; i++) {
                     var dlg = dlgs[i];
-                    var vid = dlg.querySelector('video');
-                    if (vid) {
+                    if (dlg.querySelector('video')) {
                       var rect = dlg.getBoundingClientRect ? dlg.getBoundingClientRect() : null;
-                      if (!rect || (rect.height > 240 && rect.width > 180)) {
+                      if (!rect || (rect.height > 200 && rect.width > 160)) {
                         return true;
+                      }
+                    }
+                  }
+                  // Fallback: on DM threads, detect fullscreen fixed-overlay or tall playing video players
+                  // even when Instagram omits role="dialog" or letterboxes a landscape Reel.
+                  if (isDm) {
+                    var vids = document.querySelectorAll('video');
+                    var vh = window.innerHeight || 700;
+                    var vw = window.innerWidth || 360;
+                    for (var v = 0; v < vids.length; v++) {
+                      var vid = vids[v];
+                      var vr = vid.getBoundingClientRect ? vid.getBoundingClientRect() : null;
+                      if (vr && vr.height >= vh * 0.45 && vr.width >= vw * 0.55) {
+                        return true;
+                      }
+                      var cur = vid.parentElement;
+                      var depth = 0;
+                      while (cur && cur !== document.body && cur !== document.documentElement && depth < 10) {
+                        depth++;
+                        if (cur.tagName === 'MAIN' || (cur.getAttribute && cur.getAttribute('role') === 'main')) break;
+                        try {
+                          var cs = window.getComputedStyle ? window.getComputedStyle(cur) : null;
+                          if (cs && cs.position === 'fixed') {
+                            var zi = parseInt(cs.zIndex, 10);
+                            var cr = cur.getBoundingClientRect ? cur.getBoundingClientRect() : null;
+                            var hasComposer = !!(cur.querySelector && cur.querySelector('textarea, [contenteditable="true"], input[placeholder*="Message" i]'));
+                            if (!hasComposer && zi >= 10 && cr && cr.height >= vh * 0.75 && cr.width >= vw * 0.75) {
+                              return true;
+                            }
+                          }
+                        } catch (e) {}
+                        cur = cur.parentElement;
                       }
                     }
                   }
@@ -325,8 +371,11 @@ object InstagramScriptBuilder {
                       ret = window.location.href;
                       window.__flIgBlockedReturnUrl = ret;
                     }
-                    document.querySelectorAll('div[role="dialog"] video, main video').forEach(function(v) {
-                      if (sc || (v.closest && v.closest('div[role="dialog"]'))) {
+                    document.querySelectorAll('div[role="dialog"] video, div[role="presentation"] video, main video, video').forEach(function(v) {
+                      var vr = v.getBoundingClientRect ? v.getBoundingClientRect() : null;
+                      var inDialog = !!(v.closest && v.closest('div[role="dialog"], div[role="presentation"]'));
+                      var isLarge = !!(vr && vr.height >= (window.innerHeight || 700) * 0.35 && vr.width >= (window.innerWidth || 360) * 0.45);
+                      if (sc || inDialog || (dialogReel && isLarge)) {
                         lockAncestorsOfVideo(v);
                         lockSingleReelVideo(v);
                       }
@@ -334,8 +383,8 @@ object InstagramScriptBuilder {
                     if (!lastReportedReelActive) {
                       lastReportedReelActive = true;
                       try {
-                        if (window.FocusLiteBridge && typeof window.FocusLiteBridge.setSingleReelActive === 'function') {
-                          window.FocusLiteBridge.setSingleReelActive(true, ret);
+                        if (window.ZappFeedBridge && typeof window.ZappFeedBridge.setSingleReelActive === 'function') {
+                          window.ZappFeedBridge.setSingleReelActive(true, ret);
                         }
                       } catch (e) {}
                     }
@@ -345,8 +394,8 @@ object InstagramScriptBuilder {
                       lastReportedReelActive = false;
                       window.__flIgFirstVideoKey = null;
                       try {
-                        if (window.FocusLiteBridge && typeof window.FocusLiteBridge.setSingleReelActive === 'function') {
-                          window.FocusLiteBridge.setSingleReelActive(false, '');
+                        if (window.ZappFeedBridge && typeof window.ZappFeedBridge.setSingleReelActive === 'function') {
+                          window.ZappFeedBridge.setSingleReelActive(false, '');
                         }
                       } catch (e) {}
                     }
@@ -371,11 +420,16 @@ object InstagramScriptBuilder {
                   var classes = ['fl-ctx-home', 'fl-ctx-explore', 'fl-ctx-direct', 'fl-ctx-stories', 'fl-ctx-single-reel', 'fl-strict-dm'];
                   for (var i = 0; i < classes.length; i++) root.classList.remove(classes[i]);
 
-                  if (isHome) root.classList.add('fl-ctx-home');
+                  if (isHome) {
+                    root.classList.add('fl-ctx-home');
+                    // Home feed must NEVER remain scroll-locked by a stale single-Reel class
+                    root.classList.remove('fl-ctx-single-reel');
+                    unlockScrollContainers();
+                  }
                   if (isExplore) root.classList.add('fl-ctx-explore');
                   if (isDirect) root.classList.add('fl-ctx-direct');
                   if (isStories) root.classList.add('fl-ctx-stories');
-                  if (isSingleReel) root.classList.add('fl-ctx-single-reel');
+                  if (!isHome && isSingleReel) root.classList.add('fl-ctx-single-reel');
                   if (window.__flIgCfg && window.__flIgCfg.blockSecondary) root.classList.add('fl-strict-dm');
 
                   // Once back on a non-Reel context (with no dialog Reel open), clear JS scope state and reset overlay latch
@@ -386,8 +440,27 @@ object InstagramScriptBuilder {
                   syncReelLockState();
                 }
 
+                function isInStoriesTray(el) {
+                  if (!el || !el.closest) return false;
+                  if (el.closest('[data-fl-stories-bar="1"]')) return true;
+                  var ul = el.closest('ul');
+                  if (ul && ul.querySelector('a[href*="/stories/"], button[aria-label*="Story" i]')) {
+                    return true;
+                  }
+                  return false;
+                }
+
                 function hideNode(el, type) {
                   if (!el || el.nodeType !== 1) return;
+                  var tag = (el.tagName || '').toUpperCase();
+                  if (tag === 'HTML' || tag === 'BODY' || tag === 'MAIN') return;
+                  if (el.getAttribute && el.getAttribute('role') === 'main') return;
+                  if (el.id === 'zappfeed-caught-up-banner') return;
+                  if (isInStoriesTray(el)) return;
+                  if (tag !== 'ARTICLE' && el.querySelectorAll) {
+                    if (el.querySelectorAll('article').length > 1) return;
+                    if (el.querySelectorAll('a[href*="/stories/"]').length > 2) return;
+                  }
                   if (el.getAttribute('data-fl-hidden') === type) return;
                   el.setAttribute('data-fl-hidden', type);
                   el.style.setProperty('display', 'none', 'important');
@@ -433,32 +506,120 @@ object InstagramScriptBuilder {
                   return false;
                 }
 
+                function isFollowingUser(media) {
+                  if (!media || typeof media !== 'object') return null;
+                  var fs = media.user && media.user.friendship_status;
+                  if (fs && typeof fs.following === 'boolean') {
+                    if (fs.following === true) return true;
+                    // Allow collab posts when at least one coauthor is followed
+                    if (Array.isArray(media.coauthor_producers)) {
+                      for (var c = 0; c < media.coauthor_producers.length; c++) {
+                        var cfs = media.coauthor_producers[c] && media.coauthor_producers[c].friendship_status;
+                        if (cfs && cfs.following === true) return true;
+                      }
+                    }
+                    return false;
+                  }
+                  return null;
+                }
+
                 function isSuggestedObject(obj) {
                   if (!obj || typeof obj !== 'object') return false;
-                  // Preserve end_of_feed_demarcator so Instagram pagination keeps loading cleanly
-                  if (obj.explore_story || obj.suggested_users || obj.bloks_netego) {
+                  // NEVER drop end_of_feed_demarcator so Instagram cleanly marks end of followed posts!
+                  if (obj.end_of_feed_demarcator) return false;
+                  if (obj.explore_story || obj.suggested_users || obj.bloks_netego ||
+                      obj.follow_chaining || obj.suggested_businesses ||
+                      obj.threads_in_feed_unit || obj.in_feed_catalog_invitations) {
                     return true;
                   }
                   var m = obj.media || obj.media_or_ad;
                   if (m) {
                     var inv = String(m.inventory_source || '').toLowerCase();
-                    if (inv.indexOf('recommended') !== -1 || inv.indexOf('suggested') !== -1 || inv.indexOf('explore') !== -1) {
+                    if (inv.indexOf('recommended') !== -1 || inv.indexOf('suggested') !== -1 ||
+                        inv.indexOf('explore') !== -1 || inv.indexOf('discover') !== -1 ||
+                        inv.indexOf('clips') !== -1 || inv.indexOf('top_accounts') !== -1 ||
+                        inv.indexOf('similar_user') !== -1) {
                       return true;
                     }
                     if (m.explore_story || m.follow_hashtag_info) return true;
-                    var fs = m.user && m.user.friendship_status;
-                    if (fs && fs.following === false) return true;
+                    var follows = isFollowingUser(m);
+                    if (follows === false) return true;
                   }
                   return false;
+                }
+
+                var homeHiddenInRow = 0;
+                var homeVisibleKept = 0;
+                var caughtUpDetected = false;
+                var scrollNudgeTimer = null;
+
+                function scheduleScrollNudge() {
+                  if (scrollNudgeTimer) return;
+                  scrollNudgeTimer = setTimeout(function() {
+                    scrollNudgeTimer = null;
+                    try {
+                      window.dispatchEvent(new Event('scroll'));
+                    } catch (e) {}
+                  }, 700);
+                }
+
+                function upsertCaughtUpBanner(show) {
+                  var id = 'zappfeed-caught-up-banner';
+                  var existing = document.getElementById(id);
+                  if (!show) {
+                    if (existing) existing.remove();
+                    return;
+                  }
+                  var path = (window.location.pathname || '/').toLowerCase();
+                  if (path !== '/' && path !== '') return;
+                  var mainEl = document.querySelector('main') || document.querySelector('[role="main"]');
+                  if (!mainEl) return;
+                  if (existing) {
+                    // Keep banner positioned at the very bottom of main
+                    if (mainEl.lastElementChild !== existing) {
+                      mainEl.appendChild(existing);
+                    }
+                    return;
+                  }
+                  var card = document.createElement('div');
+                  card.id = id;
+                  card.style.cssText = 'margin:24px 16px 96px;padding:24px 20px;border-radius:22px;background:#0E0E14;color:#FFFFFF;border:2px solid #D2FF3A;box-shadow:4px 4px 0 #D2FF3A;text-align:center;font-family:-apple-system,BlinkMacSystemFont,sans-serif;';
+                  card.innerHTML =
+                    '<div style="display:inline-block;padding:4px 10px;border-radius:999px;background:#D2FF3A;color:#0E0E14;font-size:10px;font-weight:800;letter-spacing:0.6px;margin-bottom:10px;">FOLLOWING ONLY</div>' +
+                    '<div style="font-size:18px;font-weight:800;margin-bottom:6px;">You\'re all caught up</div>' +
+                    '<div style="font-size:13px;line-height:1.45;color:rgba(255,255,255,0.78);margin-bottom:16px;">Suggested posts, Reels, and follow suggestions are hidden so you only see people you follow.</div>' +
+                    '<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">' +
+                      '<button type="button" id="zf-btn-following" style="padding:10px 16px;border-radius:999px;border:1.5px solid #0E0E14;background:#D2FF3A;color:#0E0E14;font-size:13px;font-weight:700;cursor:pointer;">Following Feed</button>' +
+                      '<button type="button" id="zf-btn-refresh" style="padding:10px 16px;border-radius:999px;border:1.5px solid rgba(255,255,255,0.35);background:transparent;color:#FFFFFF;font-size:13px;font-weight:600;cursor:pointer;">Refresh</button>' +
+                    '</div>';
+                  mainEl.appendChild(card);
+                  var btnF = document.getElementById('zf-btn-following');
+                  if (btnF) {
+                    btnF.addEventListener('click', function() {
+                      window.location.href = 'https://www.instagram.com/?variant=following';
+                    });
+                  }
+                  var btnR = document.getElementById('zf-btn-refresh');
+                  if (btnR) {
+                    btnR.addEventListener('click', function() {
+                      window.location.reload();
+                    });
+                  }
                 }
 
                 function filterFeedArray(arr, cfg, isExploreEndpoint) {
                   if (!Array.isArray(arr) || arr.length === 0) return false;
                   var changed = false;
                   var out = [];
+                  var sawDemarcator = false;
                   for (var i = 0; i < arr.length; i++) {
                     var item = arr[i];
                     var node = (item && item.node) ? item.node : item;
+                    if (node && node.end_of_feed_demarcator) {
+                      sawDemarcator = true;
+                      out.push(item);
+                      continue;
+                    }
                     if (cfg.blockAds && isAdObject(node)) {
                       changed = true;
                       reportBlocked('ad');
@@ -475,6 +636,23 @@ object InstagramScriptBuilder {
                       continue;
                     }
                     out.push(item);
+                  }
+                  if (!isExploreEndpoint) {
+                    if (out.length === 0 && changed) {
+                      homeHiddenInRow += arr.length;
+                      if (homeHiddenInRow >= 4 || sawDemarcator) {
+                        caughtUpDetected = true;
+                        setTimeout(function() { upsertCaughtUpBanner(true); }, 120);
+                      }
+                      scheduleScrollNudge();
+                    } else if (out.length > 0 && !sawDemarcator) {
+                      homeHiddenInRow = 0;
+                      homeVisibleKept += out.length;
+                    }
+                    if (sawDemarcator) {
+                      caughtUpDetected = true;
+                      setTimeout(function() { upsertCaughtUpBanner(true); }, 150);
+                    }
                   }
                   if (changed) {
                     arr.length = 0;
@@ -564,45 +742,87 @@ object InstagramScriptBuilder {
 
                 function isTargetApiUrl(urlStr) {
                   if (!urlStr) return false;
-                  // Preserve Stories tray (/feed/reels_tray) AND Home timeline (/api/v1/feed/timeline)
-                  // so Instagram's React virtualizer and pagination never blank or jump back to top!
-                  if (urlStr.indexOf('reels_tray') !== -1) return false;
-                  if (urlStr.indexOf('/api/v1/feed/timeline') !== -1) return false;
-                  return urlStr.indexOf('/api/v1/discover/') !== -1 ||
+                  // NEVER touch the Stories tray so followed accounts' Stories always load cleanly!
+                  if (urlStr.indexOf('reels_tray') !== -1 || urlStr.indexOf('stories_tray') !== -1) return false;
+                  if (urlStr.indexOf('/direct_v2/') !== -1) return false;
+                  return urlStr.indexOf('/graphql/query') !== -1 ||
+                         urlStr.indexOf('/api/graphql') !== -1 ||
+                         urlStr.indexOf('/api/v1/feed/timeline') !== -1 ||
+                         urlStr.indexOf('/api/v1/discover/') !== -1 ||
                          urlStr.indexOf('/api/v1/clips/') !== -1;
                 }
 
                 function transformResponseText(bodyText, urlStr, cfg) {
-                  // Only transform clean single-document JSON payloads; never corrupt streaming chunks
-                  if (!bodyText || bodyText.length < 2 || bodyText.length > 450000) return null;
-                  var trimmed = bodyText.trim();
-                  if (trimmed.indexOf('for (;;);') === 0) return null;
+                  if (!bodyText || bodyText.length < 2 || bodyText.length > 950000) return null;
+                  var prefix = '';
+                  var working = bodyText;
+                  if (working.indexOf('for (;;);') === 0) {
+                    prefix = 'for (;;);';
+                    working = working.slice(9);
+                  }
+                  var trimmed = working.trim();
+                  if (!trimmed) return null;
                   var first = trimmed.charAt(0);
                   if (first !== '{' && first !== '[') return null;
-                  if (trimmed.indexOf('\n') !== -1) return null;
+
+                  // Handle newline-delimited GraphQL JSON chunks cleanly without corrupting pagination
+                  if (trimmed.indexOf('\n') !== -1 && first === '{') {
+                    var lines = working.split('\n');
+                    var anyModified = false;
+                    var outLines = [];
+                    for (var i = 0; i < lines.length; i++) {
+                      var line = lines[i];
+                      var lt = line.trim();
+                      if (!lt || lt.charAt(0) !== '{') {
+                        outLines.push(line);
+                        continue;
+                      }
+                      try {
+                        var chunk = JSON.parse(lt);
+                        if (filterInstagramPayload(chunk, urlStr, cfg)) {
+                          anyModified = true;
+                          outLines.push(JSON.stringify(chunk));
+                        } else {
+                          outLines.push(line);
+                        }
+                      } catch (e) {
+                        outLines.push(line);
+                      }
+                    }
+                    return anyModified ? (prefix + outLines.join('\n')) : null;
+                  }
+
                   try {
                     var parsed = JSON.parse(trimmed);
                     if (filterInstagramPayload(parsed, urlStr, cfg)) {
-                      return JSON.stringify(parsed);
+                      return prefix + JSON.stringify(parsed);
                     }
                   } catch (e) {}
                   return null;
                 }
 
-                if (window.fetch) {
+                if (window.fetch && !window.__flIgFetchPatched) {
+                  window.__flIgFetchPatched = true;
                   var origFetch = window.fetch;
                   window.fetch = function(input, init) {
                     var urlStr = '';
                     try {
                       urlStr = (typeof input === 'string') ? input : (input && input.url) || '';
                     } catch (e) {}
-                    var promise = origFetch.apply(this, arguments);
-                    if (!isTargetApiUrl(urlStr)) return promise;
+                    var promise = origFetch.apply(this || window, arguments);
+                    try {
+                      if (!isTargetApiUrl(urlStr)) return promise;
+                    } catch (e) {
+                      return promise;
+                    }
                     return promise.then(function(response) {
                       try {
                         if (!response || response.status !== 200) return response;
                         var ct = ((response.headers && response.headers.get('content-type')) || '').toLowerCase();
-                        if (ct.indexOf('json') === -1 || ct.indexOf('stream') !== -1) return response;
+                        if (ct.indexOf('json') === -1 && ct.indexOf('javascript') === -1 && ct.indexOf('text/plain') === -1) {
+                          return response;
+                        }
+                        if (ct.indexOf('event-stream') !== -1) return response;
                         return response.clone().text().then(function(bodyText) {
                           var updated = transformResponseText(bodyText, urlStr, window.__flIgCfg || initialCfg);
                           if (updated !== null) {
@@ -623,6 +843,37 @@ object InstagramScriptBuilder {
                         return response;
                       }
                     });
+                  };
+                }
+
+                // Also intercept XMLHttpRequest (Instagram still uses XHR for some REST timeline fetches)
+                if (window.XMLHttpRequest && !window.__flIgXhrPatched) {
+                  window.__flIgXhrPatched = true;
+                  var origOpen = XMLHttpRequest.prototype.open;
+                  var origSend = XMLHttpRequest.prototype.send;
+                  XMLHttpRequest.prototype.open = function(method, url) {
+                    this.__flIgUrl = typeof url === 'string' ? url : '';
+                    return origOpen.apply(this, arguments);
+                  };
+                  XMLHttpRequest.prototype.send = function() {
+                    var xhr = this;
+                    var u = xhr.__flIgUrl || '';
+                    if (isTargetApiUrl(u)) {
+                      xhr.addEventListener('readystatechange', function() {
+                        try {
+                          if (xhr.readyState === 4 && xhr.status === 200 &&
+                              (!xhr.responseType || xhr.responseType === 'text')) {
+                            var raw = xhr.responseText;
+                            var updated = transformResponseText(raw, u, window.__flIgCfg || initialCfg);
+                            if (updated !== null) {
+                              Object.defineProperty(xhr, 'responseText', { value: updated, configurable: true });
+                              Object.defineProperty(xhr, 'response', { value: updated, configurable: true });
+                            }
+                          }
+                        } catch (e) {}
+                      });
+                    }
+                    return origSend.apply(this, arguments);
                   };
                 }
 
@@ -667,20 +918,84 @@ object InstagramScriptBuilder {
                   return false;
                 }
 
+                function hasHeaderFollowButton(card) {
+                  if (!card || !card.querySelectorAll) return false;
+                  var candidates = card.querySelectorAll('header button, header [role="button"], button, [role="button"]');
+                  var limit = Math.min(candidates.length, 20);
+                  var cRect = card.getBoundingClientRect ? card.getBoundingClientRect() : null;
+                  for (var i = 0; i < limit; i++) {
+                    var el = candidates[i];
+                    if (el.children && el.children.length > 2) continue;
+                    var t = (el.textContent || '').trim();
+                    if (t === 'Follow' || t === '• Follow' || t === 'फ़ॉलो करें' || t === 'Seguir' || t === 'Suivre') {
+                      var rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+                      var inHeader = !!(el.closest && el.closest('header'));
+                      if (inHeader || !rect || !cRect || cRect.height === 0 || (rect.top - cRect.top) < 160) {
+                        return true;
+                      }
+                    }
+                  }
+                  return false;
+                }
+
                 function isSuggestedCard(card) {
                   if (!card || !card.querySelectorAll) return false;
-                  var spans = card.querySelectorAll('span, h2, h3');
-                  var limit = Math.min(spans.length, 18);
+                  if (hasHeaderFollowButton(card)) return true;
+                  var spans = card.querySelectorAll('span, h2, h3, div');
+                  var limit = Math.min(spans.length, 28);
                   for (var i = 0; i < limit; i++) {
                     var node = spans[i];
                     if (node.children && node.children.length > 0) continue;
                     var t = (node.textContent || '').trim();
                     if (t === 'Suggested for you' || t === 'Suggested Posts' || t === 'Suggested posts' ||
-                        t === 'Recommended for you') {
+                        t === 'Recommended for you' || t === 'People you may know' ||
+                        t === 'Suggested accounts' || t === 'Suggested account' ||
+                        t === 'Suggested for You' || t === 'Discover people' ||
+                        t === 'Threads' || t === 'Because you watched' || t === 'Because you liked' ||
+                        t === 'आपके लिए सुझाव' || t === 'Sugerido para ti' || t === 'Suggéré pour vous') {
                       return true;
                     }
                   }
                   return false;
+                }
+
+                function findFeedCardsIn(rootEl) {
+                  var cards = [];
+                  var seen = new Set();
+                  if (rootEl.matches && rootEl.matches('article')) {
+                    seen.add(rootEl);
+                    cards.push(rootEl);
+                  }
+                  if (rootEl.querySelectorAll) {
+                    rootEl.querySelectorAll('article').forEach(function(art) {
+                      if (!seen.has(art)) {
+                        seen.add(art);
+                        cards.push(art);
+                      }
+                    });
+                    // Fallback for newer div-based Instagram mobile web feed cards
+                    rootEl.querySelectorAll('svg[aria-label="Like"], svg[aria-label="Unlike"]').forEach(function(svg) {
+                      if (svg.closest && svg.closest('article')) return;
+                      var cur = svg.parentElement;
+                      var candidate = null;
+                      for (var depth = 0; depth < 10 && cur && cur.tagName !== 'MAIN' && cur.tagName !== 'BODY'; depth++) {
+                        if (isInStoriesTray(cur)) return;
+                        var h = cur.offsetHeight || 0;
+                        if (h > 220 && h < 2200 && cur.querySelector && cur.querySelector('img, video')) {
+                          // Ensure we do not grab a wrapper holding multiple distinct posts
+                          if (cur.querySelectorAll('svg[aria-label="Like"], svg[aria-label="Unlike"]').length <= 2) {
+                            candidate = cur;
+                          }
+                        }
+                        cur = cur.parentElement;
+                      }
+                      if (candidate && !seen.has(candidate)) {
+                        seen.add(candidate);
+                        cards.push(candidate);
+                      }
+                    });
+                  }
+                  return cards;
                 }
 
                 // True ONLY for embedded multi-Reel carousels/shelves (3+ distinct /reel/ links or explicit heading)
@@ -808,23 +1123,82 @@ object InstagramScriptBuilder {
                     return;
                   }
 
-                  // 6. Home / Feed cards: conservative & scroll-safe so feed never blanks or jumps to top!
-                  var articles = rootEl.matches('article') ? [rootEl] : Array.prototype.slice.call(rootEl.querySelectorAll('article'));
-                  for (var a = 0; a < articles.length; a++) {
-                    var card = articles[a];
+                  // 6. Home / Feed cards (both <article> & div-based): followed posts + Stories ONLY!
+                  if (isInStoriesTray(rootEl)) return;
+
+                  // Detect "You're all caught up" divider so user gets a clean ZappFeed card instead of blank void
+                  if (cfg.blockSuggested && rootEl.querySelectorAll) {
+                    var labels = rootEl.querySelectorAll('span, h2, h3');
+                    var lLimit = Math.min(labels.length, 40);
+                    for (var li = 0; li < lLimit; li++) {
+                      var ln = labels[li];
+                      if (ln.children && ln.children.length > 0) continue;
+                      var lt = (ln.textContent || '').trim();
+                      if (lt === "You're all caught up" || lt === "You’re all caught up") {
+                        caughtUpDetected = true;
+                        upsertCaughtUpBanner(true);
+                        break;
+                      }
+                    }
+                  }
+
+                  var hiddenBatch = 0;
+                  var cards = findFeedCardsIn(rootEl);
+                  for (var a = 0; a < cards.length; a++) {
+                    var card = cards[a];
                     if (card.getAttribute('data-fl-hidden')) continue;
+                    if (isInStoriesTray(card)) continue;
 
                     if (cfg.blockAds && isSponsoredCard(card)) {
                       hideCardSafely(card, 'ad');
+                      hiddenBatch++;
                       continue;
                     }
                     if (cfg.blockShortForm && isReelsShelfCard(card)) {
                       hideCardSafely(card, 'shortform');
+                      hiddenBatch++;
                       continue;
                     }
                     if (cfg.blockSuggested && isSuggestedCard(card)) {
                       hideCardSafely(card, 'suggested');
+                      hiddenBatch++;
                       continue;
+                    }
+                    homeHiddenInRow = 0;
+                    homeVisibleKept++;
+                  }
+
+                  // Hide standalone "Suggested for you" / follow-suggestion carousels (not inside <article>)
+                  if (cfg.blockSuggested && rootEl.querySelectorAll) {
+                    var sugHeadings = rootEl.querySelectorAll('span, h2, h3');
+                    var sLimit = Math.min(sugHeadings.length, 30);
+                    for (var si = 0; si < sLimit; si++) {
+                      var sh = sugHeadings[si];
+                      if (sh.children && sh.children.length > 0) continue;
+                      if (sh.closest && (sh.closest('article') || isInStoriesTray(sh))) continue;
+                      var st = (sh.textContent || '').trim();
+                      if (st === 'Suggested for you' || st === 'Suggested Posts' || st === 'Suggested posts' ||
+                          st === 'People you may know' || st === 'Suggested reels' || st === 'Watch more reels') {
+                        var box = sh.parentElement;
+                        for (var up = 0; up < 4 && box && box.tagName !== 'MAIN' && box.tagName !== 'BODY'; up++) {
+                          if (box.querySelector && box.querySelector('a[href*="/see_all"], a[href*="/explore/people/"], button')) {
+                            if (box.querySelectorAll('article').length === 0 && box.querySelectorAll('a[href*="/stories/"]').length <= 2) {
+                              hideCardSafely(box, 'suggested');
+                              hiddenBatch++;
+                            }
+                            break;
+                          }
+                          box = box.parentElement;
+                        }
+                      }
+                    }
+                  }
+
+                  if (hiddenBatch >= 3) {
+                    homeHiddenInRow += hiddenBatch;
+                    scheduleScrollNudge();
+                    if (homeHiddenInRow >= 5 && caughtUpDetected) {
+                      upsertCaughtUpBanner(true);
                     }
                   }
                 }
@@ -1047,15 +1421,62 @@ object InstagramScriptBuilder {
                   }
                 }, true);
 
+                // Capture-phase video play detector: catches ANY DM/Reel overlay player regardless of DOM wrapper
+                document.addEventListener('play', function(e) {
+                  var cfg = window.__flIgCfg;
+                  if (!cfg || !cfg.blockShortForm) return;
+                  var v = e.target;
+                  if (!v || v.tagName !== 'VIDEO') return;
+                  var path = (window.location.pathname || '/').toLowerCase();
+                  var isHome = path === '/' || path === '';
+                  var isExplore = path === '/explore' || path.indexOf('/explore/') === 0;
+                  var isStories = path.indexOf('/stories/') === 0;
+                  if (isHome || isExplore || isStories) return;
+
+                  var sc = extractShortcode(path);
+                  var isDm = path === '/direct' || path.indexOf('/direct/') === 0;
+                  var rect = v.getBoundingClientRect ? v.getBoundingClientRect() : null;
+                  var vh = window.innerHeight || 700;
+                  var vw = window.innerWidth || 360;
+                  var isTallPlayer = !!(rect && rect.height >= vh * 0.48 && rect.width >= vw * 0.55);
+
+                  if (sc || (isDm && (isTallPlayer || hasVisibleDialogReel()))) {
+                    var key = v.currentSrc || v.src || '';
+                    if (isDm && !window.__flIgBlockedReturnUrl) {
+                      window.__flIgBlockedReturnUrl = window.location.href;
+                    }
+                    document.documentElement.classList.add('fl-ctx-single-reel');
+                    lockSingleReelVideo(v);
+                    syncReelLockState();
+                    if (key) {
+                      if (!window.__flIgFirstVideoKey) {
+                        window.__flIgFirstVideoKey = key;
+                      } else if (window.__flIgFirstVideoKey !== key) {
+                        triggerReelsBlockedOverlay('next_video');
+                      }
+                    }
+                  }
+                }, true);
+
                 // ==============================================================
                 // LAYER 5: EVENT-DRIVEN SPA ROUTE GUARD (ZERO POLLING)
                 // ==============================================================
+                var lastKnownDirectUrl = null;
                 function onRouteChanged() {
                   var cfg = window.__flIgCfg;
+                  var prevRoot = document.documentElement;
+                  var wasDirect = !!(prevRoot && prevRoot.classList.contains('fl-ctx-direct'));
                   syncContextClasses();
                   if (!cfg || !cfg.blockShortForm) return;
 
                   var path = (window.location.pathname || '/').toLowerCase();
+                  if (path !== '/' && path !== '') {
+                    upsertCaughtUpBanner(false);
+                  }
+                  if (path === '/direct' || path.indexOf('/direct/') === 0) {
+                    lastKnownDirectUrl = window.location.href;
+                    window.__flIgBlockedReturnUrl = window.location.href;
+                  }
                   if (isGeneralReelsPath(path)) {
                     triggerReelsBlockedOverlay('reels_feed');
                     return;
@@ -1064,6 +1485,13 @@ object InstagramScriptBuilder {
                   if (sc) {
                     var scope = window.__flIgScope;
                     var permitted = scope && scope.shortcode && scope.shortcode.toLowerCase() === sc.toLowerCase();
+                    // If user just tapped a friend-sent Reel inside DM whose DOM lacked an <a href>, grant single-item permit once
+                    if (!permitted && !cfg.blockSecondary && wasDirect && !(scope && scope.shortcode)) {
+                      var retUrl = lastKnownDirectUrl || window.__flIgBlockedReturnUrl || 'https://www.instagram.com/direct/inbox/';
+                      requestPermit('direct', sc, retUrl);
+                      window.__flIgBlockedReturnUrl = retUrl;
+                      permitted = true;
+                    }
                     if (!permitted || cfg.blockSecondary) {
                       triggerReelsBlockedOverlay('next_reel');
                       return;
@@ -1080,22 +1508,28 @@ object InstagramScriptBuilder {
                 var origReplace = history.replaceState;
                 history.pushState = function() {
                   var res = origPush.apply(this, arguments);
-                  onRouteChanged();
+                  try { onRouteChanged(); } catch (e) {}
                   return res;
                 };
                 history.replaceState = function() {
                   var res = origReplace.apply(this, arguments);
-                  onRouteChanged();
+                  try { onRouteChanged(); } catch (e) {}
                   return res;
                 };
-                window.addEventListener('popstate', onRouteChanged);
+                window.addEventListener('popstate', function() {
+                  try { onRouteChanged(); } catch (e) {}
+                });
 
                 // Expose lightweight live config updater (avoids re-injecting full script on toggles)
                 window.__flIgUpdateConfig = function(newCfg, newCss) {
                   window.__flIgCfg = newCfg;
                   applyStyle(newCss);
                   if (!newCfg.blockAds) restoreHidden('ad');
-                  if (!newCfg.blockSuggested) restoreHidden('suggested');
+                  if (!newCfg.blockSuggested) {
+                    restoreHidden('suggested');
+                    caughtUpDetected = false;
+                    upsertCaughtUpBanner(false);
+                  }
                   if (!newCfg.blockShortForm) restoreHidden('shortform');
                   syncContextClasses();
                   if (document.body) processSubtree(document.body);

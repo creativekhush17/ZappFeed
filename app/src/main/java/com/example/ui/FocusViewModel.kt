@@ -17,6 +17,7 @@ import com.example.data.local.ThemeMode
 import com.example.domain.SleepEvaluator
 import com.example.domain.SleepLockStatus
 import com.example.model.SocialPlatform
+import com.example.notifications.SleepReminderScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -53,6 +54,7 @@ data class FocusUiState(
     val sevenDaySummaries: List<DayUsageSummary> = emptyList(),
     val selectedStatsDayIndex: Int = 6,
     val todayTotalSeconds: Long = 0L,
+    val todayBonusByPlatform: Map<SocialPlatform, Long> = emptyMap(),
     val todayAdsBlocked: Int = 0,
     val todaySuggestedBlocked: Int = 0,
     val todayShortFormBlocked: Int = 0,
@@ -70,6 +72,9 @@ data class FocusUiState(
 
     fun todaySecondsFor(platform: SocialPlatform): Long =
         sevenDaySummaries.lastOrNull()?.perPlatformSeconds?.get(platform) ?: 0L
+
+    fun todayBonusSecondsFor(platform: SocialPlatform): Long =
+        todayBonusByPlatform[platform] ?: 0L
 
     fun sleepStatusFor(platform: SocialPlatform): SleepLockStatus =
         SleepEvaluator.evaluatePlatformLock(
@@ -141,6 +146,9 @@ class FocusViewModel(application: Application) : AndroidViewModel(application) {
 
         val todayItems = usageByDate[slots.last().dateIso].orEmpty()
         val todaySecs = todayItems.sumOf { it.secondsSpent }
+        val todayBonus = SocialPlatform.entries.associateWith { p ->
+            todayItems.firstOrNull { it.platformId == p.id }?.bonusSecondsGranted ?: 0L
+        }
         val todayAds = todayItems.sumOf { it.adsBlocked }
         val todaySuggested = todayItems.sumOf { it.suggestedBlocked }
         val todayShort = todayItems.sumOf { it.shortFormBlocked }
@@ -154,6 +162,7 @@ class FocusViewModel(application: Application) : AndroidViewModel(application) {
             sevenDaySummaries = summaries,
             selectedStatsDayIndex = nav.statsDayIndex.coerceIn(0, 6),
             todayTotalSeconds = todaySecs,
+            todayBonusByPlatform = todayBonus,
             todayAdsBlocked = todayAds,
             todaySuggestedBlocked = todaySuggested,
             todayShortFormBlocked = todayShort,
@@ -171,6 +180,13 @@ class FocusViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             repository.ensureSeeded()
+        }
+        viewModelScope.launch {
+            combine(repository.appPreferences, repository.allDaySchedules) { prefs, schedules ->
+                prefs to schedules
+            }.collect { (prefs, schedules) ->
+                SleepReminderScheduler.sync(getApplication(), prefs, schedules)
+            }
         }
     }
 
@@ -254,6 +270,12 @@ class FocusViewModel(application: Application) : AndroidViewModel(application) {
     fun recordActiveSeconds(platform: SocialPlatform, seconds: Long) {
         viewModelScope.launch {
             repository.recordUsageSeconds(platform, seconds)
+        }
+    }
+
+    fun grantBonusSeconds(platform: SocialPlatform, seconds: Long) {
+        viewModelScope.launch {
+            repository.recordBonusSeconds(platform, seconds)
         }
     }
 

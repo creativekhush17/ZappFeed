@@ -284,10 +284,7 @@ object InstagramFilterEngine {
         "/api/v1/ads/",
         "/ads/measurement/",
         "/ads/impression",
-        "/logging_client_events",
-        "/ajax/bz",
-        "/btmanifest/",
-        "/falco"
+        "/logging_client_events"
     )
 
     // Background Reels-feed prefetch endpoints (excludes /api/v1/clips/item/ and /api/v1/media/
@@ -360,12 +357,16 @@ object InstagramFilterEngine {
         val host = extractHost(lower)
         val path = extractPath(lower)
 
-        // Never interfere with login/session/CDN media delivery
+        // Never interfere with login/session/GraphQL/feed/bootloader/CDN media delivery
         if (path.startsWith("/accounts/") ||
             path.startsWith("/oauth/") ||
             path.startsWith("/challenge/") ||
+            path.startsWith("/graphql") ||
+            path.startsWith("/api/v1/feed/") ||
+            path.startsWith("/btmanifest/") ||
+            path.startsWith("/ajax/") ||
+            path.startsWith("/falco") ||
             path.startsWith("/api/v1/direct_v2/") ||
-            path.startsWith("/api/v1/feed/reels_tray") ||
             host.contains("cdninstagram.com") ||
             host.contains("fbcdn.net")
         ) {
@@ -377,9 +378,6 @@ object InstagramFilterEngine {
                 return true
             }
             if (AD_BLOCK_PATH_MARKERS.any { path.contains(it) }) {
-                return true
-            }
-            if (lower.contains("ad_impression") || lower.contains("sponsored_ad")) {
                 return true
             }
         }

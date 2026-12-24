@@ -43,7 +43,8 @@ interface FocusDao {
         deltaSeconds: Long = 0L,
         deltaAds: Int = 0,
         deltaSuggested: Int = 0,
-        deltaShortForm: Int = 0
+        deltaShortForm: Int = 0,
+        deltaBonusSeconds: Long = 0L
     ) {
         val current = getUsage(dateIso, platformId) ?: DailyUsageEntity(
             dateIso = dateIso,
@@ -54,7 +55,8 @@ interface FocusDao {
                 secondsSpent = (current.secondsSpent + deltaSeconds).coerceAtLeast(0L),
                 adsBlocked = (current.adsBlocked + deltaAds).coerceAtLeast(0),
                 suggestedBlocked = (current.suggestedBlocked + deltaSuggested).coerceAtLeast(0),
-                shortFormBlocked = (current.shortFormBlocked + deltaShortForm).coerceAtLeast(0)
+                shortFormBlocked = (current.shortFormBlocked + deltaShortForm).coerceAtLeast(0),
+                bonusSecondsGranted = (current.bonusSecondsGranted + deltaBonusSeconds).coerceAtLeast(0L)
             )
         )
     }

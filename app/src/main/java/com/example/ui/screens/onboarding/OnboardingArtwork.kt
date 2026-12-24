@@ -746,7 +746,7 @@ fun LanguagePickerDialog(
                 modifier = Modifier.height(320.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(AppLanguage.entries) { lang ->
+                items(AppLanguage.availableLanguages) { lang ->
                     val selected = lang == currentLanguage
                     Surface(
                         onClick = {

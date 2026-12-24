@@ -71,6 +71,7 @@ import com.example.ui.theme.HyperCobalt
 import com.example.ui.theme.HyperCobaltDeep
 import com.example.ui.theme.InkBlack
 import com.example.ui.theme.MintSoda
+import com.example.ui.theme.OledBorder
 import com.example.ui.theme.PopCoral
 import com.example.ui.theme.PureWhite
 
@@ -488,7 +489,7 @@ private fun SevenDayBarChart(
     if (summaries.isEmpty()) return
     val maxSeconds = summaries.maxOf { it.totalSeconds }.coerceAtLeast(300L)
     val dark = isDarkSurfaceTheme()
-    val borderColor = if (dark) Color(0xFF000000) else InkBlack
+    val borderColor = if (dark) OledBorder else InkBlack
 
     Row(
         modifier = Modifier

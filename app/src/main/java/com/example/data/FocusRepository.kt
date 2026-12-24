@@ -65,6 +65,15 @@ class FocusRepository(
         )
     }
 
+    suspend fun recordBonusSeconds(platform: SocialPlatform, bonusSeconds: Long) {
+        if (bonusSeconds <= 0L) return
+        dao.addUsageDelta(
+            dateIso = todayIso(),
+            platformId = platform.id,
+            deltaBonusSeconds = bonusSeconds
+        )
+    }
+
     suspend fun recordBlockedEvent(
         platform: SocialPlatform,
         ads: Int = 0,

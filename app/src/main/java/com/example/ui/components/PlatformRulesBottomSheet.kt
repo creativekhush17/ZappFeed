@@ -189,13 +189,16 @@ fun PlatformRulesBottomSheet(
                         label = platform.secondaryBlockLabel,
                         checked = rule.blockSecondary,
                         helpText = platform.secondaryBlockHelp,
+                        showLockIcon = strictModeEnabled && rule.blockSecondary,
                         testTag = "toggle_block_secondary",
                         onHelpClick = {
                             helpDialogTitle = platform.secondaryBlockLabel
                             helpDialogBody = platform.secondaryBlockHelp
                         },
                         onCheckedChange = { enabled ->
-                            onRuleUpdated(rule.copy(blockSecondary = enabled))
+                            requestRuleChange(platform.secondaryBlockLabel, !enabled) {
+                                onRuleUpdated(rule.copy(blockSecondary = enabled))
+                            }
                         }
                     )
                 }

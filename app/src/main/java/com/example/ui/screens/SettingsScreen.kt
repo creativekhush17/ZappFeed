@@ -388,6 +388,17 @@ fun SettingsScreen(
             }
         }
 
+        Spacer(modifier = Modifier.height(18.dp))
+
+        Text(
+            text = "ZappFeed v1.0 · Independent digital wellbeing browser. All usage logs and blocking rules stay strictly on your device. Not affiliated with Meta, Google, Snap, or X.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp)
+        )
+
         Spacer(modifier = Modifier.height(104.dp))
     }
 
