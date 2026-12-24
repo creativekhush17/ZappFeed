@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -37,7 +38,9 @@ data class AppPreferences(
     val userFocusGoal: String = "focus",
     val dailyScrollHoursEstimate: Float = 3.5f,
     val onboardingAgeRange: String = "18–22",
-    val appLanguageCode: String = "en"
+    val appLanguageCode: String = "en",
+    val bonusUsedDateIso: String = "",
+    val bonusUsedPlatforms: Set<String> = emptySet()
 )
 
 class FocusPreferences(private val context: Context) {
@@ -57,6 +60,8 @@ class FocusPreferences(private val context: Context) {
         val DAILY_SCROLL_HOURS = floatPreferencesKey("daily_scroll_hours_estimate")
         val ONBOARDING_AGE_RANGE = stringPreferencesKey("onboarding_age_range")
         val APP_LANGUAGE_CODE = stringPreferencesKey("app_language_code")
+        val BONUS_USED_DATE = stringPreferencesKey("bonus_used_date_iso")
+        val BONUS_USED_PLATFORMS = stringSetPreferencesKey("bonus_used_platforms")
     }
 
     val preferencesFlow: Flow<AppPreferences> = context.focusDataStore.data.map { prefs ->
@@ -74,7 +79,9 @@ class FocusPreferences(private val context: Context) {
             userFocusGoal = prefs[Keys.USER_FOCUS_GOAL] ?: "focus",
             dailyScrollHoursEstimate = prefs[Keys.DAILY_SCROLL_HOURS] ?: 3.5f,
             onboardingAgeRange = prefs[Keys.ONBOARDING_AGE_RANGE] ?: "18–22",
-            appLanguageCode = prefs[Keys.APP_LANGUAGE_CODE] ?: "en"
+            appLanguageCode = prefs[Keys.APP_LANGUAGE_CODE] ?: "en",
+            bonusUsedDateIso = prefs[Keys.BONUS_USED_DATE] ?: "",
+            bonusUsedPlatforms = prefs[Keys.BONUS_USED_PLATFORMS] ?: emptySet()
         )
     }
 
@@ -142,5 +149,18 @@ class FocusPreferences(private val context: Context) {
 
     suspend fun setAppLanguageCode(code: String) {
         context.focusDataStore.edit { it[Keys.APP_LANGUAGE_CODE] = code }
+    }
+
+    suspend fun markDailyBonusUsed(platformId: String, dateIso: String) {
+        context.focusDataStore.edit { prefs ->
+            val currentDate = prefs[Keys.BONUS_USED_DATE] ?: ""
+            val updatedSet = if (currentDate == dateIso) {
+                (prefs[Keys.BONUS_USED_PLATFORMS] ?: emptySet()) + platformId
+            } else {
+                setOf(platformId)
+            }
+            prefs[Keys.BONUS_USED_DATE] = dateIso
+            prefs[Keys.BONUS_USED_PLATFORMS] = updatedSet
+        }
     }
 }

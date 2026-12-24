@@ -106,10 +106,13 @@ class ExampleRobolectricTest {
 
             val ig = rules.first { it.platformId == SocialPlatform.INSTAGRAM.id }
             assertFalse(ig.extraSettingEnabled)
-            assertFalse(ig.blockSuggested)
+            assertTrue(ig.blockSuggested)
             assertFalse(ig.blockSecondary)
             assertTrue(ig.blockShortForm)
             assertTrue(ig.blockAds)
+
+            val yt = rules.first { it.platformId == SocialPlatform.YOUTUBE.id }
+            assertFalse(yt.blockAds)
         } finally {
             db.close()
         }

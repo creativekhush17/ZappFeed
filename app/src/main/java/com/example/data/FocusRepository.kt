@@ -105,6 +105,8 @@ class FocusRepository(
     suspend fun setLinkBannerDismissed(dismissed: Boolean) = preferences.setLinkBannerDismissed(dismissed)
     suspend fun setOnboardingCompleted(completed: Boolean) = preferences.setOnboardingCompleted(completed)
     suspend fun setAppLanguageCode(code: String) = preferences.setAppLanguageCode(code)
+    suspend fun markDailyBonusUsed(platformId: String, dateIso: String = todayIso()) =
+        preferences.markDailyBonusUsed(platformId, dateIso)
 
     suspend fun saveOnboardingPreferences(
         dailyGoalMinutes: Int,

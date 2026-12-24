@@ -225,13 +225,16 @@ fun PlatformRulesBottomSheet(
                         label = platform.extraSettingLabel,
                         checked = rule.extraSettingEnabled,
                         helpText = platform.extraSettingHelp,
+                        showLockIcon = strictModeEnabled && rule.extraSettingEnabled,
                         testTag = "toggle_extra_setting",
                         onHelpClick = {
                             helpDialogTitle = platform.extraSettingLabel
                             helpDialogBody = platform.extraSettingHelp
                         },
                         onCheckedChange = { enabled ->
-                            onRuleUpdated(rule.copy(extraSettingEnabled = enabled))
+                            requestRuleChange(platform.extraSettingLabel, !enabled) {
+                                onRuleUpdated(rule.copy(extraSettingEnabled = enabled))
+                            }
                         }
                     )
                     HorizontalDivider(
